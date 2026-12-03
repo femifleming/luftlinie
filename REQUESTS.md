@@ -25,3 +25,6 @@ What was asked for, in the words it was typed.
 > made for features as well.
 
 > test all when done.
+
+## 1.2.1 (2026-12-03)
+- Same as 1.2.0 (lanes mode); fixes the release builds: no link-time optimisation on Linux (the link ran out of memory), and the Windows host check reads the Release plug-ins.

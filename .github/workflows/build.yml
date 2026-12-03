@@ -65,7 +65,7 @@ jobs:
             exe="$(find_exe $t)"; echo "== $t ($exe)"
             $RUN "$exe" --shots "build/shots-$t"
           done
-          vst() { find build -type d -name "$1.vst3" -path "*VST3*" | head -n 1; }
+          vst() { find build -type d -name "$1.vst3" -path "*VST3*" | grep -v /Debug/ | head -n 1; }
           $RUN "$(find_exe HostCheck)" "$PWD/$(vst Luftlinie)" "$PWD/$(vst Lotse)"
 
       - uses: actions/upload-artifact@v4

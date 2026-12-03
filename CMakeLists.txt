@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(Luftlinie VERSION 1.2.0 LANGUAGES C CXX)
+project(Luftlinie VERSION 1.2.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -45,8 +45,15 @@ endif()
 set(LL_SOURCES Source/Plugin.cpp Source/Editor.cpp Source/flight/Engine.cpp Source/flight/Geography.cpp)
 
 # Luftlinie: the MIDI instrument (generates notes from the sky, with its own voice)
+# Link-time optimisation, except on Linux, where GCC's LTO link of the big plug-ins runs CI runners out of memory
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(LL_LTO "")
+else()
+    set(LL_LTO juce::juce_recommended_lto_flags)
+endif()
+
 juce_add_plugin(Luftlinie
-    VERSION 1.2.0
+    VERSION 1.2.1
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.luftlinie"
     PLUGIN_MANUFACTURER_CODE Lftl
@@ -69,11 +76,11 @@ target_sources(Luftlinie PRIVATE ${LL_SOURCES})
 target_include_directories(Luftlinie PRIVATE Source)
 target_compile_definitions(Luftlinie PUBLIC ${LL_DEFS} LL_LOTSE=0)
 target_link_libraries(Luftlinie PRIVATE LuftlinieData juce::juce_audio_utils juce::juce_audio_devices
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+    PUBLIC juce::juce_recommended_config_flags ${LL_LTO})
 
 # Lotse: the MIDI processor (transforms incoming notes with the sky)
 juce_add_plugin(Lotse
-    VERSION 1.2.0
+    VERSION 1.2.1
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.lotse"
     PLUGIN_MANUFACTURER_CODE Lftl
@@ -96,7 +103,7 @@ target_sources(Lotse PRIVATE ${LL_SOURCES})
 target_include_directories(Lotse PRIVATE Source)
 target_compile_definitions(Lotse PUBLIC ${LL_DEFS} LL_LOTSE=1)
 target_link_libraries(Lotse PRIVATE LuftlinieData juce::juce_audio_utils juce::juce_audio_devices
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+    PUBLIC juce::juce_recommended_config_flags ${LL_LTO})
 
 # ---- tests
 enable_testing()
