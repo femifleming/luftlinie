@@ -28,3 +28,6 @@ What was asked for, in the words it was typed.
 
 ## 1.2.1 (2026-12-03)
 - Same as 1.2.0 (lanes mode); fixes the release builds: no link-time optimisation on Linux (the link ran out of memory), and the Windows host check reads the Release plug-ins.
+
+## 1.2.2 (2026-12-03)
+- Same as 1.2.0/1.2.1; the Windows host check now reads the Release plug-ins explicitly (Visual Studio makes empty folders for every configuration).
