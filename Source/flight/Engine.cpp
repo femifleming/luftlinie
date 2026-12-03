@@ -51,7 +51,9 @@ Batch parseReadsb (const juce::String& json, Source src, double localNow)
         r.icao = (uint32_t) hex.trimCharactersAtStart ("~").getHexValue32() | (hex.startsWith ("~") ? 0x1000000u : 0u);
         r.lat = num (a["lat"]); r.lon = num (a["lon"]);
         if (! has (r.lat) || ! has (r.lon)) continue;   // position-less (Mode S only): nothing to place
-        r.callsign = str (a["flight"]); r.reg = str (a["r"]); r.type = str (a["t"]); r.desc = str (a["desc"]);
+        r.callsign = str (a["flight"]);
+        if (r.callsign.find ('@') != std::string::npos) r.callsign.clear();   // readsb: "@@@@@@@@" = no callsign
+        r.reg = str (a["r"]); r.type = str (a["t"]); r.desc = str (a["desc"]);
         r.category = str (a["category"]); r.squawk = str (a["squawk"]); r.emergency = str (a["emergency"]);
         r.operatorCode = str (a["ownOp"]);
         const auto ab = a["alt_baro"];
@@ -295,17 +297,18 @@ Batch Simulator::step (double now)
 RouteService::RouteService() : juce::Thread ("Luftlinie routes") { startThread (juce::Thread::Priority::low); }
 RouteService::~RouteService() { stopThread (4000); }
 
-void RouteService::want (const std::string& cs)
+void RouteService::want (const std::string& cs, bool airborne)
 {
-    if (cs.size() < 4 || ! enabled) return;
+    // airline flights only (letters then a number: "BAW72J"); ground vehicles ("TWR", "AOPS") and registrations never have a route
+    if (cs.size() < 4 || ! enabled || ! std::isdigit ((unsigned char) cs[3]) || ! std::isalpha ((unsigned char) cs[0])) return;
     std::lock_guard<std::mutex> l (m);
     auto it = cache.find (cs);
     const double now = juce::Time::currentTimeMillis() / 1000.0;
     if (it != cache.end() && now - it->second.second < (it->second.first == "?" ? 60 : 1800)) return;
     if (std::find (queue.begin(), queue.end(), cs) != queue.end()) return;
-    if (queue.size() > 200) queue.pop_front();
+    if (queue.size() > 200) queue.pop_back();
     cache[cs] = { "?", now };
-    queue.push_back (cs);
+    if (airborne) queue.push_front (cs); else queue.push_back (cs);   // what is flying first: parked aircraft can wait
 }
 
 std::string RouteService::get (const std::string& cs)
@@ -602,7 +605,7 @@ void Engine::integrate (const Batch& b, const EngineSettings& s, double localNow
         const auto f = Fleet::feature (tr.h.s[0], tr.h.s[2], tr.trackDeg(), tr.v.z / geo::kFt);
         if (tr.speed() > 20 && ! r.onGround) tr.flow = fleet.observe (f, tr.phase, r.t, tr.anomaly, s.learn);
         else { tr.flow = -1; tr.anomaly = 0; }
-        if (s.routes && ! r.callsign.empty()) routes.want (r.callsign);
+        if (s.routes && ! r.callsign.empty()) routes.want (r.callsign, ! r.onGround);
     }
     // drop the gone
     const double dataNow = localNow + clockOffset;

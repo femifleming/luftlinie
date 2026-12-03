@@ -65,7 +65,7 @@ class RouteService : private juce::Thread
 public:
     RouteService();
     ~RouteService() override;
-    void want (const std::string& callsign);
+    void want (const std::string& callsign, bool airborne = true);
     std::string get (const std::string& callsign);   // "EGLL-RJTT", "" unknown, "?" pending
     void setEnabled (bool e) { enabled = e; }
 private:

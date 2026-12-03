@@ -203,11 +203,14 @@ private:
             {
                 case kSortBearing: return a.bearing;
                 case kSortAltitude: return has (p.altFt) ? p.altFt : 0;
-                case kSortCallsign: { double v = 0; for (int k = 0; k < 4 && k < (int) p.label().size(); ++k) v = v * 64 + (unsigned char) p.label()[(size_t) k]; return v; }
+                case kSortCallsign: { const auto l = p.label(); double v = 0; for (int k = 0; k < 6; ++k) v = v * 64 + (k < (int) l.size() ? (unsigned char) l[(size_t) k] - 32 : 0); return v; }
                 default: return a.dist;
             }
         };
-        std::sort (idx.begin(), idx.end(), [&] (int x, int y) { return key (x) < key (y); });
+        // the flying first, the apron below (the board page shows the same order)
+        std::sort (idx.begin(), idx.end(), [&] (int x, int y) {
+            const bool gx = sky.planes[(size_t) x].onGround, gy = sky.planes[(size_t) y].onGround;
+            return gx != gy ? gy : key (x) < key (y); });
         return idxBuf;
     }
 

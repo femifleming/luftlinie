@@ -222,7 +222,10 @@ static void editorShots (const juce::String& dir, bool live)
         p = std::make_unique<Processor>();
         EngineSettings s; s.routes = true; s.source = Source::AdsbLol; p->engine.configure (s);
         for (int i = 0; i < 300 && p->engine.sky()->planes.empty(); ++i) juce::Thread::sleep (100);
-        juce::Thread::sleep (6000);   // two polls + routes
+        juce::Thread::sleep (25000);   // several polls, and routes for the first aircraft (hexdb.io, 1.5 s apart)
+        int routed = 0; for (auto& pl : p->engine.sky()->planes) routed += ! pl.from.empty();
+        std::printf ("  live: %d aircraft, %d with routes, source %s\n", (int) p->engine.sky()->planes.size(), routed, p->engine.sky()->status.c_str());
+        CHECK (routed > 0, "routes resolved");
     }
     else
     {

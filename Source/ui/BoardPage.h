@@ -25,6 +25,7 @@ public:
         const int sortBy = Processor::isLotse ? 0 : (int) proc.apvts.getRawParameterValue ("sortBy")->load();
         std::sort (idx.begin(), idx.end(), [&] (int a, int b) {
             const auto& A = s.planes[(size_t) a]; const auto& B = s.planes[(size_t) b];
+            if (A.onGround != B.onGround) return B.onGround;   // the flying first, the apron below
             const auto aa = A.at (dataNow), bb = B.at (dataNow);
             switch (sortBy)
             {
