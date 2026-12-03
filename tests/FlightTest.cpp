@@ -6,6 +6,7 @@
 // LUFTLINIE_DIR is pointed at a temporary folder: tests never touch the user's learned models or recordings.
 #include "Plugin.h"
 #include "Editor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdio>
 
 using namespace ll;
@@ -273,7 +274,9 @@ static void editorShots (const juce::String& dir, bool live)
             juce::Thread::sleep (16);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
         }
-        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        // LL_SHOT_SCALE=2 draws the shots at twice the size (for the video manual's zooms)
+        const float shotScale = juce::jlimit (1.0f, 4.0f, juce::String (std::getenv ("LL_SHOT_SCALE") ? std::getenv ("LL_SHOT_SCALE") : "1").getFloatValue());
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, shotScale);
         CHECK (img.isValid(), "page %d snapshot", i);
         if (dir.isNotEmpty())
         {
@@ -291,6 +294,50 @@ static void editorShots (const juce::String& dir, bool live)
     p->releaseResources();
 }
 
+// --render <out.wav> <seconds> [param=value ...]: the instrument on the simulated sky, in real time, to a WAV
+// (the video manual's sound demos). The sky is fed one simulator step per second of audio, as the engine would be.
+static int render (const juce::String& out, double seconds, const juce::StringArray& kv)
+{
+    auto p = std::make_unique<Processor>();
+    p->engine.stop();
+    EngineSettings s; s.routes = false; s.source = Source::Synthetic; s.simCount = 34;
+    p->engine.configure (s);
+    Simulator sim; sim.reset (s, *geography());
+    double t = juce::Time::currentTimeMillis() / 1000.0 - 180;
+    for (int i = 0; i < 180; ++i) p->engine.ingest (sim.step (t + i), t + i);
+    t += 180;
+    p->setPlayConfigDetails (0, 2, 48000, 512);
+    p->prepareToPlay (48000, 512);
+    setParam (*p, "sync", 2);
+    for (auto& a : kv) setParam (*p, a.upToFirstOccurrenceOf ("=", false, false).toRawUTF8(), a.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+    juce::AudioBuffer<float> all (2, (int) (seconds * 48000) + 512), buf (2, 512);
+    all.clear();
+    const double wall0 = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    int done = 0, nextIngest = 48000;
+    while (done < (int) (seconds * 48000))
+    {
+        juce::MidiBuffer m;
+        buf.clear();
+        p->processBlock (buf, m);
+        for (int c = 0; c < 2; ++c) all.copyFrom (c, done, buf, c, 0, 512);
+        done += 512;
+        if (done >= nextIngest)
+        {
+            nextIngest += 48000;
+            while (juce::Time::getMillisecondCounterHiRes() / 1000.0 - wall0 < done / 48000.0) juce::Thread::sleep (5);
+            t += 1; p->engine.ingest (sim.step (t), juce::Time::currentTimeMillis() / 1000.0);
+        }
+    }
+    juce::File f (out); f.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (f);
+    auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (48000).withNumChannels (2).withBitsPerSample (24));
+    if (! w) return 1;
+    w->writeFromAudioSampleBuffer (all, 0, (int) (seconds * 48000));
+    std::printf ("rendered %s (%.1f s, peak %.3f)\n", out.toRawUTF8(), seconds, all.getMagnitude (0, all.getNumSamples()));
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -301,6 +348,13 @@ int main (int argc, char** argv)
 #else
     setenv ("LUFTLINIE_DIR", tmp.getFullPathName().toRawUTF8(), 1);
 #endif
+    if (argc > 3 && juce::String (argv[1]) == "--render")
+    {
+        juce::StringArray kv; for (int i = 4; i < argc; ++i) kv.add (argv[i]);
+        const int r = render (argv[2], juce::String (argv[3]).getDoubleValue(), kv);
+        tmp.deleteRecursively();
+        return r;
+    }
     juce::String shots; bool live = false;
     for (int i = 1; i < argc; ++i)
     {
