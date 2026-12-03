@@ -1,0 +1,13 @@
+# Requests
+
+What was asked for, in the words it was typed.
+
+## 2026-12-03 — v1.0.0
+
+> separately from neurosonde, can you make a midi instrument and midi processor matching the aesthetic and graphic
+> design and motion graphics of the attached video, that instead of weather, uses analyzed and learned real time open
+> source flight and airplane data to process and transform and generate midi information, make it extremely accurate
+> and in depth visually and how it processes the midi, call it something and make the app and vst, make it work on mac
+> windows and linux, test it, then commit it and push it. open it when you're done.
+
+(typing slips corrected; the attached screen recording was the design reference)
