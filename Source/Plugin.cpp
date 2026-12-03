@@ -8,6 +8,8 @@ using API = juce::AudioParameterInt;
 using APC = juce::AudioParameterChoice;
 using APB = juce::AudioParameterBool;
 
+static double offBeats (int i) { static const double b[] = { 0, 0.25, 0.5, 0.75, 1, 2 }; return b[std::clamp (i, 0, 5)]; }
+
 static juce::StringArray names (const char* (*fn) (int), int n)
 {
     juce::StringArray a;
@@ -72,6 +74,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout()
         add (new APF (pid ("level"), "Voice level", juce::NormalisableRange<float> (-60.f, 0.f, 0.1f), -10.f,
             Attr().withStringFromValueFunction ([] (float v, int) { return v <= -59.9f ? juce::String ("off") : juce::String (v, 1) + " dB"; })));
         add (new APF (pid ("air"), "Air", juce::NormalisableRange<float> (0.f, 1.f), 0.35f, pct));
+        // ---- lanes mode (Rhythm.h): Mesker's Autechre thesis, Farkmell, TidalCycles
+        static const int defLen[] = { 3, 4, 5, 7, 8, 11, 13, 16 };
+        for (int i = 1; i <= kLanes; ++i)
+        {
+            const auto si = juce::String (i);
+            L.add (std::make_unique<APC> (juce::ParameterID ("ln" + si + "mode", 1), "Lane " + si + " mode", names (laneModeName, kNumLaneModes), kLmProb));
+            L.add (std::make_unique<API> (juce::ParameterID ("ln" + si + "len", 1), "Lane " + si + " length", 1, 16, defLen[i - 1]));
+        }
+        add (new APF (pid ("warp"), "Warp", juce::NormalisableRange<float> (0.25f, 4.f, 0.f, 0.5f), 1.f, unit ("x", 2)));
+        add (new API (pid ("div"), "Div", 1, 16, 4));
+        add (new API (pid ("divUp"), "Div^", 1, 16, 1));
+        add (new APF (pid ("stumble"), "Stumble", juce::NormalisableRange<float> (0.f, 120.f, 0.5f), 0.f, unit (" ms", 1)));
+        add (new APF (pid ("swing"), "Swing", juce::NormalisableRange<float> (0.f, 0.9f), 0.f, pct));
+        add (new APF (pid ("spiral"), "Spiral", juce::NormalisableRange<float> (-1.f, 1.f), 0.f, pct));
+        add (new APF (pid ("micro"), "Rate from distance", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
+        add (new APC (pid ("restart"), "Restart every", juce::StringArray { "never", "3", "4", "5", "6", "7", "9", "12", "16" }, 0));
+        add (new APC (pid ("every"), "Every", juce::StringArray { "never", "2 cycles", "3 cycles", "4 cycles", "8 cycles" }, 0));
+        add (new APC (pid ("everyOp"), "Every does", names (everyOpName, kNumEveryOps), kEoRev));
+        add (new APF (pid ("degrade"), "Degrade", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
+        add (new APC (pid ("offT"), "Off", juce::StringArray { "none", "1/16", "1/8", "3/16", "1/4", "1/2" }, 0));
+        add (new API (pid ("offSemis"), "Off transpose", -24, 24, 12));
+        add (new APF (pid ("events"), "Event types", juce::NormalisableRange<float> (0.f, 1.f), 0.5f, pct));
+        add (new APF (pid ("bounce"), "Bounce ratio", juce::NormalisableRange<float> (0.5f, 0.97f), 0.9f, unit ("", 2)));
+        add (new APB (pid ("drums"), "Drums (ch 10)", true));
+        add (new APF (pid ("density"), "Density", juce::NormalisableRange<float> (0.f, 2.f), 1.f, pct));
     }
     else
     {
@@ -93,6 +120,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout()
         add (new APF (pid ("lenAmt"), "Length by speed", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
         add (new APB (pid ("dopplerOn"), "Doppler bend", true));
         add (new APB (pid ("thru"), "Input plays", true));
+        add (new APF (pid ("events"), "Event types", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
+        add (new APF (pid ("bounce"), "Bounce ratio", juce::NormalisableRange<float> (0.5f, 0.97f), 0.9f, unit ("", 2)));
+        add (new APF (pid ("degrade"), "Degrade", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
+        add (new APC (pid ("offT"), "Off", juce::StringArray { "none", "1/16", "1/8", "3/16", "1/4", "1/2" }, 0));
+        add (new API (pid ("offSemis"), "Off transpose", -24, 24, 12));
+        add (new APF (pid ("stumble"), "Stumble", juce::NormalisableRange<float> (0.f, 120.f, 0.5f), 0.f, unit (" ms", 1)));
     }
     return L;
 }
@@ -162,6 +195,18 @@ void Processor::readParams (MapParams& m, GenParams& g, LotseParams& l)
         g.ringKm = p ("ringKm"); g.sortBy = (int) p ("sortBy"); g.maxPerStep = (int) p ("maxStep");
         g.minKm = p ("minKm"); g.maxKm = std::max (g.minKm + 0.5, (double) p ("maxKm"));
         g.phaseEvents = p ("phaseEv") > 0.5f; g.quantizeCrossings = p ("qCross") > 0.5f;
+        auto& R = g.rhythm;
+        static const char* modeIds[] = { "ln1mode", "ln2mode", "ln3mode", "ln4mode", "ln5mode", "ln6mode", "ln7mode", "ln8mode" };
+        static const char* lenIds[] = { "ln1len", "ln2len", "ln3len", "ln4len", "ln5len", "ln6len", "ln7len", "ln8len" };
+        for (int i = 0; i < kLanes; ++i) { R.mode[(size_t) i] = (int) p (modeIds[i]); R.len[(size_t) i] = (int) p (lenIds[i]); }
+        R.warp = p ("warp"); R.div = (int) p ("div"); R.divUp = (int) p ("divUp"); R.stumbleMs = p ("stumble");
+        R.swing = p ("swing"); R.spiral = p ("spiral"); R.microRate = p ("micro");
+        static const int restarts[] = { 0, 3, 4, 5, 6, 7, 9, 12, 16 };
+        R.restart = restarts[std::clamp ((int) p ("restart"), 0, 8)];
+        static const int everys[] = { 0, 2, 3, 4, 8 };
+        R.every = everys[std::clamp ((int) p ("every"), 0, 4)]; R.everyOp = (int) p ("everyOp");
+        R.degrade = p ("degrade"); R.offBeats = offBeats ((int) p ("offT")); R.offSemis = (int) p ("offSemis");
+        R.events = p ("events"); R.bounce = p ("bounce"); R.drums = p ("drums") > 0.5f; R.density = p ("density");
     }
     else
     {
@@ -170,6 +215,8 @@ void Processor::readParams (MapParams& m, GenParams& g, LotseParams& l)
         l.harmony = (int) p ("harmony"); l.sectorDeg = p ("sector"); l.arp = p ("arp") > 0.5f; l.sweepBeats = sweepBeats;
         l.ratchet = p ("ratchet"); l.echo = p ("echo"); l.echoScale = p ("echoScale"); l.echoMax = (int) p ("echoMax");
         l.velAmt = p ("velAmt"); l.lenAmt = p ("lenAmt"); l.doppler = p ("dopplerOn") > 0.5f; l.thru = p ("thru") > 0.5f;
+        l.events = p ("events"); l.bounce = p ("bounce"); l.degrade = p ("degrade");
+        l.offBeats = offBeats ((int) p ("offT")); l.offSemis = (int) p ("offSemis"); l.stumbleMs = p ("stumble");
     }
 }
 

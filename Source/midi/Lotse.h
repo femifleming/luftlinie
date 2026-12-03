@@ -40,6 +40,12 @@ struct LotseParams
     double lenAmt = 0;
     bool doppler = true;
     bool thru = true;           // the input note itself plays (off = only what the sky adds)
+    double events = 0;          // 0..1: each input note becomes an event type chosen from the focus aircraft (Rhythm.h)
+    double bounce = 0.9;
+    double degrade = 0;         // Tidal degradeBy on the input
+    double offBeats = 0;        // Tidal off: a transposed copy later
+    int offSemis = 12;
+    double stumbleMs = 0;       // Farkmell's stumble: a random delay per note
 };
 
 class Lotse
@@ -49,7 +55,7 @@ public:
     HitLog hits;
     std::atomic<double> beamDeg { 0 };
     std::atomic<uint32_t> focusIcao { 0 };
-    std::atomic<int> lastIn { -1 }, lastOut { -1 }, transposeNow { 0 };
+    std::atomic<int> lastIn { -1 }, lastOut { -1 }, transposeNow { 0 }, lastEvent { -1 };
 
     void reset() { held.fill ({}); heldN = 0; lastBeam = -1; outFor.fill ({}); }
 
@@ -79,6 +85,7 @@ public:
                 lastIn.store (it->d1);
                 // gate
                 if (L.gate > 0 && hash01 ((uint32_t) t, it->d1) > 1.0 - L.gate * (1.0 - density)) { mark (ch, it->d1, -2); continue; }
+                if (L.degrade > 0 && hash01 ((uint32_t) t ^ 0xDE6u, it->d1) < L.degrade) { mark (ch, it->d1, -2); continue; }
                 int note = it->d1;
                 // transpose
                 int tr = 0;
@@ -102,11 +109,34 @@ public:
                     continue;
                 }
                 auto& slot = outFor[(size_t) (ch * 128 + it->d1)];
-                slot.n = 0;
+                slot.n = 0; slot.lastOn = t;
                 const bool fixedLen = L.lenAmt > 0 && F != nullptr;
                 const int64_t fixedSamples = fixedLen ? (int64_t) (c.samplesPerBeat() * std::clamp (1.5 - F->gsKt / 400.0, 0.1, 1.5) * (0.25 + L.lenAmt)) : 0;
                 if (L.doppler && F) out.push ({ t, (uint8_t) (0xE0 | ch), 0, 0, F->icao, 0, bend });
-                if (L.thru) emitNote (t, ch, note, vel, F, fixedLen, fixedSamples, out, slot);
+                const int64_t ts = L.stumbleMs > 0 ? t + (int64_t) (hash01 ((uint32_t) t, 0x57u) * L.stumbleMs * 0.001 * c.sr) : t;
+                if (L.thru) emitNote (ts, ch, note, vel, F, fixedLen, fixedSamples, out, slot);
+                // event types (Mesker / x3-geneventtype): the focus aircraft's phase picks rolls, retriggers,
+                // constrictions or bounces; the first sub-hit is the note itself, the rest are added
+                if (F && L.events > 0)
+                {
+                    const int type = chooseEvent (eventWeights (*F), L.events, hash01 ((uint32_t) t, 0xE1u + it->d1), hash01 ((uint32_t) t, 0xE2u + it->d1));
+                    lastEvent.store (type);
+                    const double stepS = c.samplesPerBeat() * rateBeats (g.rate);
+                    const int k = expandEvent (type, stepS, c.samplesPerBeat(), c.sr, L.bounce, hash01 ((uint32_t) t, 0x77u), subs);
+                    for (int j = 1; j < k; ++j)
+                    {
+                        const double gap = j + 1 < k ? subs[(size_t) j + 1].dt - subs[(size_t) j].dt : stepS;
+                        emitNote (ts + (int64_t) subs[(size_t) j].dt, ch, note, std::clamp ((int) std::lround (vel * subs[(size_t) j].vel), 1, 127), F, true,
+                                  std::max<int64_t> (16, (int64_t) (gap * 0.85)), out, slot);
+                    }
+                }
+                if (L.offBeats > 0)   // Tidal's off: the note again, later and transposed
+                {
+                    int on = note + L.offSemis;
+                    if (L.quantize) on = map.scale.quantize (on);
+                    emitNote (ts + (int64_t) (L.offBeats * c.samplesPerBeat()), ch, std::clamp (on, 0, 127), std::max (1, vel * 7 / 10), F, true,
+                              (int64_t) (c.samplesPerBeat() * std::min (L.offBeats, rateBeats (g.rate))), out, slot);
+                }
                 // harmonise: aircraft near the focus bearing, intervals from altitude difference (one degree / 2000 ft)
                 if (F && L.harmony > 0)
                 {
@@ -168,8 +198,10 @@ public:
                         }
                 }
                 auto& slot = outFor[(size_t) (ch * 128 + it->d1)];
+                // a stumbled note may still be ahead of its release: the off never precedes its on
+                const int64_t toff = std::max (t, slot.lastOn + 16);
                 for (int k = 0; k < slot.n; ++k)
-                    out.push ({ t, (uint8_t) (0x80 | slot.ch[k]), slot.note[k], 0 });
+                    out.push ({ toff, (uint8_t) (0x80 | slot.ch[k]), slot.note[k], 0 });
                 slot.n = 0;
             }
             else
@@ -212,7 +244,7 @@ public:
     {
         for (auto& s : outFor)
         {
-            for (int k = 0; k < s.n; ++k) out.push ({ t, (uint8_t) (0x80 | s.ch[k]), s.note[k], 0 });
+            for (int k = 0; k < s.n; ++k) out.push ({ std::max (t, s.lastOn + 16), (uint8_t) (0x80 | s.ch[k]), s.note[k], 0 });
             s.n = 0;
         }
         heldN = 0;
@@ -224,17 +256,19 @@ private:
     int heldN = 0;
     double lastBeam = -1;
     uint32_t ratchetIdx = 0;
-    struct Slot { int n = 0; uint8_t ch[12] {}, note[12] {}; };
+    struct Slot { int n = 0; uint8_t ch[12] {}, note[12] {}; int64_t lastOn = 0; };
+    std::array<SubHit, 48> subs {};
     std::array<Slot, 16 * 128> outFor {};
 
     static void mark (int, int, int) {}
 
     void emitNote (int64_t t, int ch, int note, int vel, const Plane* p, bool fixed, int64_t len, EventQueue& out, Slot& slot)
     {
+        if (out.size() + 2 >= out.q.capacity()) return;   // never a note-on whose note-off could not be queued
         out.push ({ t, (uint8_t) (0x90 | ch), (uint8_t) note, (uint8_t) vel, p ? p->icao : 0 });
         hits.push ({ 0, p ? p->icao : 0, note, vel, ch, 0 });
         if (fixed) out.push ({ t + std::max<int64_t> (16, len), (uint8_t) (0x80 | ch), (uint8_t) note, 0 });
-        else if (slot.n < 12) { slot.ch[slot.n] = (uint8_t) ch; slot.note[slot.n] = (uint8_t) note; ++slot.n; }
+        else if (slot.n < 12) { slot.ch[slot.n] = (uint8_t) ch; slot.note[slot.n] = (uint8_t) note; ++slot.n; slot.lastOn = std::max (slot.lastOn, t); }
         else out.push ({ t + 4800, (uint8_t) (0x80 | ch), (uint8_t) note, 0 });
     }
 

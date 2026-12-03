@@ -13,6 +13,7 @@ Editor::Editor (Processor& p) : juce::AudioProcessorEditor (p), proc (p)
     pages.push_back (std::make_unique<FlowsPage> (p));
     pages.push_back (std::make_unique<GlyphsPage> (p));
     pages.push_back (std::make_unique<TypePage> (p));
+    pages.push_back (std::make_unique<LanesPage> (p));
     pages.push_back (std::make_unique<MidiPage> (p));
     for (auto& pg : pages) addChildComponent (*pg);
     setWantsKeyboardFocus (true);
@@ -156,7 +157,7 @@ bool Editor::keyPressed (const juce::KeyPress& k)
     if (k == juce::KeyPress::rightKey) { showPage (current + 1); return true; }
     if (k == juce::KeyPress::leftKey) { showPage (current - 1); return true; }
     const auto c = k.getTextCharacter();
-    if (c >= '1' && c <= '8') { showPage (c - '1'); return true; }
+    if (c >= '1' && c <= '9') { showPage (c - '1'); return true; }
     return false;
 }
 

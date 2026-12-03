@@ -63,6 +63,67 @@ folder elsewhere; `LUFTLINIE_DIR` overrides) and comes back next time. *Forget w
 * **squawk** — reads each aircraft's transponder code as four octal digits: a rhythm and a melody.
 * **follow** — a held voice per aircraft (up to *Follow voices*) that bends with it: MPE pitch bend from altitude and
   Doppler, per-note pressure from distance.
+* **lanes** — eight lanes over a 16-step cycle, for the generative rhythm of Autechre, Mark Fell, Gábor Lázár and
+  Kindohm. See below.
+
+**Lanes**
+
+The sky becomes a step sequencer. Each of the 8 lanes is an altitude band, from the apron (lane 1) to above FL360
+(lane 8). Each of the 16 steps is a bearing sector, starting at north. Sources:
+
+* A. N. Mesker's thesis on Autechre, *Analysis and Recreation of Key Features in Selected Autechre Tracks from
+  1998–2005* (Macquarie, 2007).
+* Farkmell, a Max for Live sequencer in the style of Fell and Lázár.
+* TidalCycles, the live-coding system Kindohm performs with.
+
+Each lane has a *mode* and a *length*. On the lanes page, click a lane's name to change its mode (shift-click goes
+back) and scroll over it to change its length.
+
+* **sky** — Autechre's x3-perc-gen probability grid, filled by the traffic. A cell's chance of firing grows with the
+  aircraft in that band and sector, nearer ones counting more. *Density* scales it.
+* **grid** — Farkmell's grid. The lane fires every *length × Warp* steps, so lanes of different lengths drift against
+  each other (3 against 4 against 5 against 7…).
+* **table** — Farkmell's repeat table. Each step's lane comes from the squawk codes of the 16 nearest aircraft; some
+  steps rest.
+* **euclid** — Tidal's euclid. The hits are spread as evenly as possible over *length* steps; the number of hits is the
+  number of aircraft in the band.
+
+Across all lanes:
+
+* *Div* and *Div^* set the steps per beat (div / div^), as in Farkmell. *Stumble* adds a random delay of up to that
+  many milliseconds to each step.
+* *Swing* lengthens the first step of each pair and shortens the second.
+* *Spiral* speeds the cycle up toward its end (or slows it down when negative), like the spiralling tempos of Fold 4,
+  Wrap 5.
+* *Rate from distance* is Lázár's per-step rate table: each step lasts according to the distance of one of the 16
+  nearest aircraft, so near traffic plays tight and far traffic loose. The cycle as a whole still fits the bar.
+* *Restart every* N steps sends the pattern back to the step the nearest aircraft points at. This is Mesker's pattern
+  restarting, after Booth's account of one sequencer re-triggering another.
+* *Every* N cycles, *Every does* reverses the cycle, plays it twice as fast, rotates it a quarter further each time, or
+  shuffles its quarters (Tidal's every, rev, fast, iter).
+* *Degrade* drops hits at random (Tidal's degradeBy). *Off* adds a copy later by *Off*, transposed by *Off transpose*
+  (Tidal's off).
+* *Event types* is x3-geneventtype from the thesis. Each hit becomes one of nine events, and the aircraft behind it
+  chooses which:
+
+  | Event | What it plays | Most likely when |
+  |---|---|---|
+  | single | one hit | always possible |
+  | 2–5 note rolls | evenly spaced repeats within the step | holding aircraft |
+  | retrigger | repeats 20–80 ms apart (V-Proc's map) | taking off |
+  | 1/32 delay | one echo at half velocity (Pro Radii) | cruising |
+  | constrict | repeats squeezed linearly toward audio rate (Gantz Graf) | climbing |
+  | bounce | each interval *Bounce ratio* × the last (the bouncing ball) | descending or landing |
+
+  Turning and anomalous aircraft add rolls and retriggers.
+* *Drums (ch 10)* plays the lanes as General MIDI drums on channel 10. The built-in voice then switches to FM
+  percussion built from the thesis's recipes:
+  * kick: harmonicity 3, index 1.7
+  * snare: 500 Hz, harmonicity 1.97, index falling from 10 to 0
+  * hats: 2500 Hz, harmonicity 3.96, index 10 → 5
+  * plus a rim click, a clap and a cymbal
+
+  With *Drums* off, each lane plays its aircraft's mapped note instead.
 
 **Mapping** (shared with Lotse)
 
@@ -76,7 +137,9 @@ folder elsewhere; `LUFTLINIE_DIR` overrides) and comes back next time. *Forget w
 * *Clock*: host transport, host tempo free-running, or internal (*Internal tempo*).
 * **CC lanes**: four lanes send controllers from aircraft count, mean altitude, the nearest aircraft's distance, altitude,
   climb, speed or radial speed, the beam bearing, wind, outside air temperature, landings per hour, the largest anomaly,
-  the sequence entropy or the density within 20 km.
+  the sequence entropy, the density within 20 km, or the **particle**. The particle is the thesis's gravitational
+  controller: a ball pulled toward the nearest aircraft, harder the busier the sky, bouncing off the walls of its box.
+  Its x and y are two smooth, swinging CC sources.
 
 ## Lotse: notes through the sky
 
@@ -95,6 +158,9 @@ beam, the highest, the most anomalous, or the one you picked on the radar or the
 7. **Echo** — repeats spaced by the time sound takes from each aircraft in range (scaled by *Echo time scale*, up to
    *Echo repeats*), each quieter by its distance.
 8. **Velocity by distance**, **length by speed** (fast = short), **Doppler bend** from the focus's radial speed.
+9. **Event types** — each note becomes a roll, retrigger, 1/32 delay, constriction or bounce, chosen by the focus
+   aircraft's phase (see *Lanes* above).
+10. **Degrade**, **Off** and **Stumble** work as they do in Luftlinie's lanes.
 
 *Input plays* passes your notes through as well.
 
@@ -105,7 +171,10 @@ to zoom, double-click to reset, click an aircraft to pick it. 2 **board** — a 
 pick. 3 **flight** — the picked aircraft in full: operator, route, type and every measured or derived value. 4 **tuner** —
 the notes sounding, as a tuner shows them, with their Doppler shift. 5 **flows** — the learned flows, the traffic scale on
 the circle of fifths, the sequence model and the learned phase model. 6 **glyphs** — the traffic as type. 7 **type** —
-the picked aircraft and the phases set large. 8 **midi** — every setting. Arrow keys or 1–8 move between pages.
+the picked aircraft and the phases set large. 8 **lanes** — Luftlinie: the sky as the lanes' probability grid, with
+columns as wide as swing, spiral and rate make them, plus the playhead, each hit with its event type, and the repeat
+table. Lotse: the chain's rhythm settings. Both: the nine event types as the focus aircraft weights them, each drawn as
+its hits. 9 **midi** — every setting. Arrow keys or 1–9 move between pages.
 
 ## Building
 
@@ -128,6 +197,10 @@ handles and pixel tags, chemical-formula subscripts, the grey/paper/ink/orange p
 modelled on **peregrinstudio**'s Instagram post *Systems in Systemia® 2/3*
 ([instagram.com/peregrinstudio](https://www.instagram.com/peregrinstudio/)). All credit for that design language goes to
 them; Luftlinie is an independent project, not made or endorsed by peregrinstudio.
+
+The lanes mode draws on A. N. Mesker's MA thesis on Autechre (Macquarie University, 2007), on the published ways of
+working of Autechre, Mark Fell, Gábor Lázár and Kindohm (Mike Hodnick) with TidalCycles, and on Farkmell, a Max for Live
+sequencer by this project's author. None of them made or endorsed Luftlinie.
 
 ## Licences
 

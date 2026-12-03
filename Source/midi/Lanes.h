@@ -6,12 +6,13 @@
 namespace ll
 {
 enum LaneSrc { kLnOff, kLnCount, kLnMeanAlt, kLnNearDist, kLnNearAlt, kLnNearVrate, kLnNearSpeed, kLnNearRadial,
-               kLnBeam, kLnWind, kLnOat, kLnLandings, kLnAnomaly, kLnEntropy, kLnDensity, kNumLaneSrc };
+               kLnBeam, kLnWind, kLnOat, kLnLandings, kLnAnomaly, kLnEntropy, kLnDensity, kLnParticleX, kLnParticleY, kNumLaneSrc };
 inline const char* laneSrcName (int i)
 {
     static const char* n[] = { "off", "aircraft count", "mean altitude", "nearest distance", "nearest altitude", "nearest climb",
                                "nearest speed", "nearest radial v", "beam bearing", "wind speed", "outside air temp", "landings / hour",
-                               "max anomaly", "sequence entropy", "density < 20 km" };
+                               "max anomaly", "sequence entropy", "density < 20 km",
+                               "particle x", "particle y" };
     return n[std::clamp (i, 0, kNumLaneSrc - 1)];
 }
 
@@ -23,6 +24,37 @@ struct Lanes
     std::array<double, 4> smooth {}, value {};
     std::array<int, 4> sent { -1, -1, -1, -1 };
     double sinceSend = 1;
+    // Mesker's gravitational particle controller: a ball in a unit box, pulled toward the nearest aircraft (its
+    // position on the radar), harder the denser the sky, bouncing off the walls; its x and y are two CC sources
+    double px = 0.08, py = 0.9, pvx = 0.31, pvy = 0.0;   // starts in a corner, so it has somewhere to fall
+    void particle (const Sky& sky, double t, double dt)
+    {
+        double gx = 0.5, gy = 0.15;   // no traffic: plain gravity toward the floor
+        double k = 0.6;
+        if (! sky.planes.empty())
+        {
+            const auto a = sky.planes.front().at (t);
+            const double r = std::max (1000.0, sky.radiusM);
+            gx = std::clamp (0.5 + a.x / (2 * r), 0.0, 1.0); gy = std::clamp (0.5 + a.y / (2 * r), 0.0, 1.0);
+            int n = 0; for (auto& p : sky.planes) n += p.at (t).dist < 20000;
+            k = 0.6 + 2.4 * (1.0 - std::exp (-n / 6.0));
+        }
+        const int sub = std::max (1, (int) std::ceil (dt / 0.002));
+        const double h = dt / sub;
+        for (int i = 0; i < sub; ++i)
+        {
+            // constant-strength gravity toward the attractor: the ball falls through it, swings out, bounces back
+            const double dx = gx - px, dy = gy - py;
+            const double d = std::max (0.02, std::sqrt (dx * dx + dy * dy));
+            pvx += k * dx / d * h; pvy += k * dy / d * h;
+            const double sp = std::sqrt (pvx * pvx + pvy * pvy);
+            if (sp > 3) { pvx *= 3 / sp; pvy *= 3 / sp; }
+            px += pvx * h; py += pvy * h;
+            if (px < 0) { px = -px; pvx = -pvx * 0.92; } else if (px > 1) { px = 2 - px; pvx = -pvx * 0.92; }
+            if (py < 0) { py = -py; pvy = -pvy * 0.92; } else if (py > 1) { py = 2 - py; pvy = -pvy * 0.92; }
+            px = std::clamp (px, 0.0, 1.0); py = std::clamp (py, 0.0, 1.0);
+        }
+    }
 
     static double measure (int s, const Sky& sky, double t, double beam)
     {
@@ -55,11 +87,17 @@ struct Lanes
         const double a = 1.0 - std::exp (-dt / 0.3);
         sinceSend += dt;
         const bool may = sinceSend >= 0.01;
+        bool wantParticle = false;
+        for (int s : src) wantParticle |= (s == kLnParticleX || s == kLnParticleY);
+        if (wantParticle) particle (sky, c.data0, dt);
         for (int i = 0; i < 4; ++i)
         {
             if (src[(size_t) i] == kLnOff) continue;
-            value[(size_t) i] = measure (src[(size_t) i], sky, c.data0, beam);
-            smooth[(size_t) i] += a * (value[(size_t) i] - smooth[(size_t) i]);
+            const int sr = src[(size_t) i];
+            value[(size_t) i] = sr == kLnParticleX ? px : sr == kLnParticleY ? py : measure (sr, sky, c.data0, beam);
+            // the particle is already smooth, and its bounces should stay sharp
+            if (sr == kLnParticleX || sr == kLnParticleY) smooth[(size_t) i] = value[(size_t) i];
+            else smooth[(size_t) i] += a * (value[(size_t) i] - smooth[(size_t) i]);
             const int v = std::clamp ((int) std::lround (smooth[(size_t) i] * 127), 0, 127);
             if (may && v != sent[(size_t) i])
             {

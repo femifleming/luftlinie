@@ -1,4 +1,4 @@
-// 8 midi: everything you set. Three columns of rows: the sky (source, place, radius, learning, recording), the
+// 9 midi: everything you set. Three columns of rows: the sky (source, place, radius, learning, recording), the
 // notes (the generator's mode or Lotse's chain) and the mapping (scale, ranges, channels, Doppler, CC lanes).
 #pragma once
 #include "Page.h"
@@ -129,7 +129,7 @@ public:
     {
         const float W = (float) getWidth();
         const float colW = (W - 48) / 3.0f;
-        const int rh = juce::jlimit (22, 30, (getHeight() - 60) / 22);
+        const int rh = juce::jlimit (20, 30, (getHeight() - 96) / 24);
         auto place1 = [&] (std::vector<Row*>& rows, float x, int y0) {
             int y = y0;
             for (auto* r : rows) { r->setBounds ((int) x, y, (int) colW, rh); r->textH = rh * 0.6f; y += rh + 2; }

@@ -161,12 +161,17 @@ static void processing()
     for (int mode = 0; mode < modes; ++mode)
         for (int variant = 0; variant < 3; ++variant)
         {
-            if (! Processor::isLotse) { setParam (*p, "mode", (float) mode); setParam (*p, "rate", (float) (2 + variant)); setParam (*p, "chanMode", (float) variant); }
+            if (! Processor::isLotse) { setParam (*p, "mode", (float) mode); setParam (*p, "rate", (float) (2 + variant)); setParam (*p, "chanMode", (float) variant);
+                                        setParam (*p, "events", 0.4f * (float) variant); setParam (*p, "restart", (float) variant); setParam (*p, "every", (float) variant);
+                                        setParam (*p, "offT", (float) variant); setParam (*p, "spiral", variant == 2 ? 0.6f : 0.f); setParam (*p, "drums", variant == 1 ? 0.f : 1.f);
+                                        setParam (*p, "ln3mode", (float) kLmGrid); setParam (*p, "ln5mode", (float) kLmTable); setParam (*p, "ln7mode", (float) kLmEuclid); }
             else
             {
                 setParam (*p, "focus", (float) (mode % kNumFocus)); setParam (*p, "arp", mode == 3 ? 1.f : 0.f);
                 setParam (*p, "harmony", (float) variant); setParam (*p, "ratchet", variant == 2 ? 0.7f : 0.f); setParam (*p, "lenAmt", mode == 4 ? 0.6f : 0.f);
                 setParam (*p, "gate", mode == 5 ? 0.5f : 0.f);
+                setParam (*p, "events", variant == 1 ? 1.f : 0.f); setParam (*p, "stumble", mode == 2 ? 30.f : 0.f);
+                setParam (*p, "offT", mode == 1 ? 2.f : 0.f); setParam (*p, "degrade", mode == 4 ? 0.3f : 0.f);
             }
             setParam (*p, "sweep", 1);   // fast sweep: many crossings in the test window
             setParam (*p, "sync", 2); setParam (*p, "bpm", 150);
@@ -198,6 +203,8 @@ static void processing()
             CHECK (mc.bad == 0 && mc.hanging() == 0, "mode %d variant %d: bad %d hanging %d", mode, variant, mc.bad, mc.hanging());
             CHECK (finite && peak <= 1.0f, "audio finite and under 0 dBFS (peak %.3f)", peak);
             if (mode == 0 && variant == 0) CHECK (Processor::isLotse || mc.ccs > 0, "CC lanes sent %d", mc.ccs);
+            if (! Processor::isLotse && mode == kGLanes && variant != 1)   // the FM drums (channel 10) sound
+                CHECK (peak > 0.02f, "lanes variant %d: drums peak %.3f", variant, peak);
         }
     // state round trip (parameters + engine settings)
     setParam (*p, "scale", 3); setParam (*p, "root", 7);
@@ -250,6 +257,14 @@ static void editorShots (const juce::String& dir, bool live)
     for (int i = 0; i < ed->pageCount(); ++i)
     {
         ed->showPage (i, false);
+        // the lanes page in its own mode, with the Autechre / Farkmell options on, so the shot shows them working
+        if (! Processor::isLotse) setParam (*p, "mode", ed->page (i).title() == "lanes" ? (float) kGLanes : (float) kGSweep);
+        if (! Processor::isLotse && ed->page (i).title() == "lanes")
+        {
+            setParam (*p, "ln3mode", (float) kLmGrid); setParam (*p, "ln5mode", (float) kLmTable); setParam (*p, "ln1mode", (float) kLmEuclid);
+            setParam (*p, "swing", 0.4f); setParam (*p, "micro", 0.6f); setParam (*p, "events", 0.8f); setParam (*p, "restart", 2.f);
+        }
+        if (Processor::isLotse) setParam (*p, "events", ed->page (i).title() == "lanes" ? 0.8f : 0.f);
         for (int f = 0; f < 90; ++f)   // 1.5 s of frames with audio running
         {
             for (int k = 0; k < 2; ++k) { juce::MidiBuffer m; if (Processor::isLotse && f % 6 == 0) m.addEvent (juce::MidiMessage::noteOn (1, 48 + (f / 6) % 24, (juce::uint8) 100), 0); p->processBlock (buf, m); }

@@ -17,3 +17,11 @@ What was asked for, in the words it was typed.
 > make everything dark themed
 
 > credit the original artist that made that post in the github somewhere
+
+## 2026-12-03 — v1.2.0
+
+> add features to the plugin that autechre would use and that mark fell, gabor lazar or kindohm would use, reference
+> the autechre dissertation i have linked you in the past for info on that. and reference the farkmell m4l device i
+> made for features as well.
+
+> test all when done.

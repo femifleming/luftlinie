@@ -270,6 +270,8 @@ static void lotse()
         LotseParams P; P.focus = variant % kNumFocus; P.harmony = variant % 5; P.arp = variant % 3 == 1; P.ratchet = (variant % 2) * 0.8;
         P.echo = variant % 4 ? 0.6 : 0; P.echoScale = 0.01; P.echoMax = 4; P.lenAmt = variant == 5 ? 0.6 : 0; P.gate = variant == 6 ? 0.7 : 0;
         P.thru = variant != 7;
+        P.events = variant % 2 ? 1.0 : 0.0; P.stumbleMs = variant == 3 ? 40 : 0; P.offBeats = variant == 4 || variant == 7 ? 0.5 : 0;
+        P.degrade = variant == 2 ? 0.3 : 0; P.bounce = 0.85;
         MapParams M; M.scale = variant % kNumScales;
         GenParams G;
         int64_t s0 = 0;
@@ -342,6 +344,131 @@ static void lanes()
     }
 }
 
+// runs the generator over a sky; returns the note-on times; checks the balance
+static std::vector<int64_t> runLanes (const Sky& sk, const GenParams& G, const MapParams& M, int blocks, int& bad, int& hanging, bool jump = false)
+{
+    Generator gen; EventQueue qq; Emitter em; Balance bal;
+    std::vector<int64_t> ons;
+    int64_t s0 = 0; double beat = 0;
+    for (int b = 0; b < blocks; ++b)
+    {
+        if (jump && b == blocks / 2) beat = 1.0;   // the host loops back
+        Clock c; c.s0 = s0; c.n = 256; c.sr = 48000; c.bpm = 120; c.beat0 = beat; c.data0 = 5000 + s0 / 48000.0;
+        gen.process (sk, G, M, c, qq, em.led);
+        qq.popUntil (s0 + 256, [&] (const Ev& e) { if ((e.status & 0xF0) == 0x90 && e.d2 > 0) ons.push_back (e.t); em.emit (e, (int) (e.t - s0), bal); });
+        s0 += 256; beat += 256 / 48000.0 * 2.0;
+    }
+    qq.popUntil (INT64_MAX, [&] (const Ev& e) { em.emit (e, 0, bal); });
+    bad = bal.bad; hanging = bal.hanging();
+    return ons;
+}
+
+static void rhythm()
+{
+    // euclid
+    int k38 = 0, k516 = 0;
+    for (int i = 0; i < 8; ++i) k38 += euclid (3, 8, i);
+    for (int i = 0; i < 16; ++i) k516 += euclid (5, 16, i, 3);
+    CHECK (k38 == 3 && k516 == 5, "euclid hit counts %d %d", k38, k516);
+    CHECK (euclid (3, 8, 0) && ! euclid (3, 8, 1) && ! euclid (0, 8, 0) && euclid (9, 8, 4), "euclid pattern");
+    // event types
+    std::array<SubHit, 48> o {};
+    const double sr = 48000, spb = 24000, step = 6000;
+    CHECK (expandEvent (kEvSingle, step, spb, sr, 0.9, 0.5, o) == 1, "single is one hit");
+    for (int r = 2; r <= 5; ++r)
+    {
+        const int n = expandEvent (kEvRoll2 + r - 2, step, spb, sr, 0.9, 0.5, o);
+        CHECK (n == r && std::abs (o[(size_t) n - 1].dt - step * (r - 1) / r) < 1e-6, "roll %d: %d hits", r, n);
+    }
+    { const int n = expandEvent (kEvDelay32, step, spb, sr, 0.9, 0.5, o); CHECK (n == 2 && o[1].dt == spb / 8 && o[1].vel == 0.5f, "1/32 delay: an eighth of a beat, half velocity"); }
+    { const int n = expandEvent (kEvRetrig, step, spb, sr, 0.9, 0.0, o); CHECK (n == 6 && std::abs (o[1].dt - 0.02 * sr) < 1e-6, "retrigger at 20 ms: %d hits", n); }
+    {
+        const int n = expandEvent (kEvConstrict, step, spb, sr, 0.9, 0.5, o);
+        bool shrinking = n > 10;
+        for (int i = 2; i < n; ++i) shrinking &= (o[(size_t) i].dt - o[(size_t) i - 1].dt) < (o[(size_t) i - 1].dt - o[(size_t) i - 2].dt) + 1e-9;
+        CHECK (shrinking && (o[(size_t) n - 1].dt - o[(size_t) n - 2].dt) < 0.0025 * sr, "constriction accelerates toward audio rate");
+    }
+    {
+        const int n = expandEvent (kEvBounce, step, spb, sr, 0.9, 0.5, o);
+        const double r1 = (o[2].dt - o[1].dt) / (o[1].dt - o[0].dt), r2 = (o[5].dt - o[4].dt) / (o[4].dt - o[3].dt);
+        CHECK (n > 8 && std::abs (r1 - 0.9) < 1e-9 && std::abs (r2 - 0.9) < 1e-9 && o[(size_t) n - 1].vel < o[0].vel, "bouncing ball x0.9 (%d hits)", n);
+    }
+    for (int e = 0; e < kNumEventTypes; ++e)
+    {
+        const int n = expandEvent (e, step, spb, sr, 0.97, 1.0, o);
+        bool ok = n >= 1 && n <= 48 && o[0].dt == 0;
+        for (int i = 1; i < n; ++i) ok &= o[(size_t) i].dt > o[(size_t) i - 1].dt && o[(size_t) i].vel > 0 && o[(size_t) i].vel <= 1;
+        CHECK (ok, "event %s well formed (%d hits)", eventTypeName (e), n);
+    }
+    // the sky picks event types: holding aircraft roll, landing ones bounce
+    { Plane p; p.phase = kHolding; auto w = eventWeights (p); CHECK (w[kEvRoll3] + w[kEvRoll4] > w[kEvBounce] + w[kEvConstrict], "holding rolls"); }
+    { Plane p; p.phase = kLanding; auto w = eventWeights (p); CHECK (w[kEvBounce] > 1.5 && chooseEvent (w, 0.0, 0.5, 0.99) == kEvSingle, "landing bounces; amount 0 = single"); }
+    // step positions: monotone, 0..1; swing lengthens the even steps; spiral + accelerates
+    {
+        RhythmParams R; std::array<float, kSteps> rate; rate.fill (1); std::array<double, kSteps + 1> pos {};
+        stepPositions (R, rate, pos);
+        CHECK (std::abs (pos[4] - 0.25) < 1e-9 && pos[kSteps] == 1.0, "straight steps are even");
+        R.swing = 0.5; stepPositions (R, rate, pos);
+        CHECK (pos[1] - pos[0] > pos[2] - pos[1] && std::abs (pos[2] - 0.125) < 1e-9, "swing keeps pairs, lengthens the first");
+        R.swing = 0; R.spiral = 1; stepPositions (R, rate, pos);
+        CHECK (pos[1] - pos[0] > 3.5 * (pos[16] - pos[15]), "spiral accelerates across the cycle");
+        R.spiral = 0; R.microRate = 1; rate[3] = 1.6f; stepPositions (R, rate, pos);
+        bool mono = true; for (int i = 0; i < kSteps; ++i) mono &= pos[(size_t) i + 1] > pos[(size_t) i];
+        CHECK (mono && pos[4] - pos[3] > pos[3] - pos[2], "far aircraft play loose (Lazar rate table)");
+    }
+    // the sky matrix: an aircraft due east at 9842 ft lands in band 4 (6-10k), sector 5
+    {
+        Sky s; s.t0 = 100; s.radiusM = 60000;
+        Plane p; p.icao = 7; p.t0 = 100; p.x = 10000; p.y = 0; p.z = 3000; p.altFt = 9842; p.squawk = 1234; s.planes.push_back (p);
+        SkyMatrix m; m.build (s, 100, 60000, 1);
+        CHECK (bandOf (p) == 3 && m.prob[3][4] > 0.5f && m.prob[3][5] == 0 && m.plane[3][4] == 0 && m.count[3] == 1, "sky matrix cell %.2f", m.prob[3][4]);
+        CHECK (m.table[0] == 1234 % 8 && m.table[1] == -1, "repeat table from squawks");
+    }
+    // Farkmell grid timing: lane 1 grid, length 4, div 4 at 120 bpm: a hit every beat, exactly on the sample
+    Sky sk = makeSky (20, 9);
+    {
+        GenParams G; G.mode = kGLanes; G.rhythm.mode.fill (kLmOff); G.rhythm.mode[0] = kLmGrid; G.rhythm.len[0] = 4; G.rhythm.events = 0;
+        MapParams M; int bad = 0, hang = 0;
+        const auto ons = runLanes (sk, G, M, 1875, bad, hang);   // 10 s = 20 beats
+        bool exact = ons.size() == 20;
+        for (size_t i = 0; i < ons.size(); ++i) { exact &= ons[i] == (int64_t) i * 24000; if (ons[i] != (int64_t) i * 24000) std::printf ("  grid hit %d at %lld\n", (int) i, (long long) ons[i]); }
+        CHECK (exact && bad == 0 && hang == 0, "grid len 4: %d hits, first %lld, second %lld", (int) ons.size(), ons.empty() ? -1LL : (long long) ons[0], ons.size() > 1 ? (long long) ons[1] : -1LL);
+        G.rhythm.warp = 1.5;   // period 6
+        const auto o2 = runLanes (sk, G, M, 1875, bad, hang);
+        CHECK (o2.size() == 14 && o2[1] == 36000, "warp 1.5 -> every 6 steps (%d)", (int) o2.size());
+        G.rhythm.mode[0] = kLmEuclid; G.rhythm.len[0] = 8;   // k = aircraft in band 1 (ground) capped at 8
+        const auto o3 = runLanes (sk, G, M, 1875, bad, hang);
+        CHECK (bad == 0 && hang == 0, "euclid lane balanced (%d hits)", (int) o3.size());
+    }
+    // everything at once, every lane mode, transport jumping back: balanced, nothing hangs, enough notes
+    for (int v = 0; v < 6; ++v)
+    {
+        GenParams G; G.mode = kGLanes;
+        auto& R = G.rhythm;
+        for (int l = 0; l < kLanes; ++l) R.mode[(size_t) l] = (l + v) % kNumLaneModes;
+        R.events = 1; R.restart = v % 2 ? 5 : 0; R.every = 2; R.everyOp = v % kNumEveryOps; R.offBeats = v % 3 ? 0.5 : 0;
+        R.stumbleMs = v == 2 ? 30 : 0; R.spiral = v == 3 ? 0.7 : (v == 4 ? -0.8 : 0); R.swing = v == 1 ? 0.6 : 0; R.microRate = v == 5 ? 1 : 0;
+        R.degrade = v == 4 ? 0.3 : 0; R.drums = v % 2 == 0; R.div = 2 + v; R.divUp = 1 + v % 2; R.warp = 0.5 + 0.3 * v; R.density = 1.5;
+        MapParams M; M.chanMode = v % 5; int bad = 0, hang = 0;
+        const auto ons = runLanes (sk, G, M, 3000, bad, hang, v % 2 == 1);
+        CHECK (ons.size() > 100 && bad == 0 && hang == 0, "lanes variant %d: %d notes, bad %d hanging %d", v, (int) ons.size(), bad, hang);
+    }
+    // the gravitational particle: moves, stays in its box, bounces
+    {
+        Lanes ln; ln.src = { kLnParticleX, kLnParticleY, kLnOff, kLnOff }; EventQueue q;
+        double lo = 1, hi = 0; bool inBox = true;
+        for (int b = 0; b < 2000; ++b)
+        {
+            Clock c; c.s0 = b * 512; c.n = 512; c.sr = 48000; c.data0 = 5000 + b * 512 / 48000.0;
+            ln.process (sk, c, 0, q);
+            inBox &= ln.px >= 0 && ln.px <= 1 && ln.py >= 0 && ln.py <= 1;
+            lo = std::min (lo, ln.px); hi = std::max (hi, ln.px);
+        }
+        int ccs = 0; q.popUntil (INT64_MAX, [&] (const Ev& e) { ccs += (e.status & 0xF0) == 0xB0; });
+        CHECK (inBox && hi - lo > 0.3 && ccs > 50, "particle range %.2f..%.2f, %d CCs", lo, hi, ccs);
+    }
+}
+
 static void doppler()
 {
     Mapper m; MapParams P; P.doppler = 1.0;
@@ -356,7 +483,7 @@ static void doppler()
 int main()
 {
     const auto t0 = std::chrono::steady_clock::now();
-    geodesy(); kalman(); phases(); learning(); scales(); generator(); lotse(); emitter(); lanes(); doppler();
+    geodesy(); kalman(); phases(); learning(); scales(); generator(); lotse(); emitter(); lanes(); rhythm(); doppler();
     const double s = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
     std::printf ("CoreCheck: %d checks, %d failed (%.1f s)\n", checks, fails, s);
     return fails ? 1 : 0;

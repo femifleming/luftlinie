@@ -8,14 +8,17 @@
 //   squawk    each aircraft's transponder code read as four octal scale degrees, one aircraft per bar
 //   follow    N voices each follow one aircraft continuously, re-articulating when it moves to a new scale note;
 //             with MPE, pitch bend carries the Doppler shift and the glide between notes
+//   lanes     eight lanes over a 16-step cycle (Rhythm.h): the sky as Autechre's probability grid, Farkmell's grids
+//             and table, euclid, event types (rolls, retriggers, constrictions, bounces), restarts, swing, spirals
 #pragma once
 #include "Mapper.h"
+#include "Rhythm.h"
 #include <atomic>
 
 namespace ll
 {
-enum GenMode { kGSweep, kGBoard, kGCrossing, kGMarkov, kGSquawk, kGFollow, kNumGenModes };
-inline const char* genModeName (int m) { static const char* n[] = { "sweep", "board", "crossing", "markov", "squawk", "follow" }; return n[std::clamp (m, 0, kNumGenModes - 1)]; }
+enum GenMode { kGSweep, kGBoard, kGCrossing, kGMarkov, kGSquawk, kGFollow, kGLanes, kNumGenModes };
+inline const char* genModeName (int m) { static const char* n[] = { "sweep", "board", "crossing", "markov", "squawk", "follow", "lanes" }; return n[std::clamp (m, 0, kNumGenModes - 1)]; }
 enum SortBy { kSortDistance, kSortBearing, kSortAltitude, kSortCallsign, kNumSorts };
 inline const char* sortName (int s) { static const char* n[] = { "distance", "bearing", "altitude", "callsign" }; return n[std::clamp (s, 0, kNumSorts - 1)]; }
 
@@ -57,6 +60,19 @@ struct GenParams
     double minKm = 0, maxKm = 1000;
     bool phaseEvents = true;
     bool quantizeCrossings = true;
+    RhythmParams rhythm;
+};
+
+// what the lanes page shows (written on the audio thread, read by the UI)
+struct LanesView
+{
+    std::array<std::atomic<float>, kLanes * kSteps> prob {};
+    std::array<std::atomic<float>, kSteps + 1> pos {};
+    std::array<std::atomic<double>, kLanes> firedAt {};      // beat of the last hit per lane
+    std::array<std::atomic<int>, kLanes> firedType {}, firedStep {};
+    std::array<std::atomic<int>, kSteps> table {};
+    std::atomic<int> step { -1 }, cycle { 0 }, restartStart { 0 };
+    std::atomic<double> cycleBeats { 4 }, cycleStart { 0 };
 };
 
 // what the UI shows: recent notes and which aircraft played them
@@ -83,12 +99,14 @@ public:
     HitLog hits;
     std::atomic<double> beamDeg { 0 };     // for the UI
     std::atomic<int> boardRow { -1 };
+    LanesView view;
 
     Generator() { idxBuf.reserve (2048); okBuf.reserve (2048); }
 
     void reset()
     {
         lastBeam = -1; lastStep = -1e9; prevN = 0; markovA = markovB = kFlows; follow.fill ({});
+        lnCycle = INT64_MIN; lnLast = INT64_MIN;
     }
 
     // writes note-on / note-off events (absolute sample times) for this block
@@ -104,6 +122,7 @@ public:
             case kGSquawk:   stepped (sky, g, c, b0, b1, out, led, kGSquawk); break;
             case kGCrossing: crossing (sky, g, c, out, led); break;
             case kGFollow:   followVoices (sky, g, c, out, led); break;
+            case kGLanes:    lanes (sky, g, c, b0, b1, out, led); break;
             default: break;
         }
         if (g.mode != kGFollow) releaseFollow (c, out, led);
@@ -315,6 +334,101 @@ private:
             ++played;
         }
         prev = next; prevN = nn;
+    }
+
+    // ---------------------------------------------------------------- lanes
+    SkyMatrix mtx;
+    std::array<double, kSteps + 1> lnPos {};
+    int64_t lnCycle = INT64_MIN, lnLast = INT64_MIN, lnRestartAt = 0;
+    int lnRestartStart = 0;
+    double lnCycBeats = 0;
+    std::array<SubHit, 48> subs {};
+
+    void lanes (const Sky& sky, const GenParams& g, const Clock& c, double b0, double b1, EventQueue& out, NoteLedger& led)
+    {
+        const auto& R = g.rhythm;
+        const double stepBeats = std::max (1.0 / 64, (double) std::max (1, R.divUp) / std::max (1, R.div));
+        const double cycBeats = stepBeats * kSteps;
+        const double spb = c.samplesPerBeat();
+        view.cycleBeats.store (cycBeats);
+        // the transport jumped back (a loop, a locate) or the step size changed: forget what was played
+        if (lnLast != INT64_MIN && (b0 < (double) lnCycle * lnCycBeats - 1e-6 || std::abs (cycBeats - lnCycBeats) > 1e-9)) { lnLast = INT64_MIN; lnCycle = INT64_MIN; }
+        lnCycBeats = cycBeats;
+        int64_t cyc = (int64_t) std::floor (b0 / cycBeats);
+        for (; cyc * cycBeats < b1; ++cyc)
+        {
+            if (cyc != lnCycle)
+            {
+                // a new cycle: read the sky once, freeze its timing for the whole cycle
+                lnCycle = cyc;
+                mtx.build (sky, c.dataAt (std::clamp (c.sampleAtBeat (cyc * cycBeats), c.s0, c.s0 + c.n)), map.radius, R.density);
+                stepPositions (R, mtx.rate, lnPos);
+                for (int i = 0; i <= kSteps; ++i) view.pos[(size_t) i].store ((float) lnPos[(size_t) i]);
+                for (int l = 0; l < kLanes; ++l) for (int s = 0; s < kSteps; ++s) view.prob[(size_t) (l * kSteps + s)].store (mtx.prob[(size_t) l][(size_t) s]);
+                for (int s = 0; s < kSteps; ++s) view.table[(size_t) s].store (mtx.table[(size_t) s]);
+                view.cycle.store ((int) cyc); view.cycleStart.store (cyc * cycBeats);
+            }
+            for (int i = 0; i < kSteps; ++i)
+            {
+                const double sb = (cyc + lnPos[(size_t) i]) * cycBeats;
+                if (sb < b0 - 1e-9 || sb >= b1) continue;
+                const int64_t counter = cyc * kSteps + i;
+                if (counter <= lnLast) continue;
+                lnLast = counter;
+                int64_t t = std::max (c.sampleAtBeat (sb), c.s0);   // may round just past the block: the queue keeps it
+                if (R.stumbleMs > 0) t += (int64_t) (rhash ((uint32_t) counter, 0x57u) * R.stumbleMs * 0.001 * c.sr);   // Farkmell's stumble
+                // pattern restarting: every N steps jump to the step the nearest aircraft points at
+                if (R.restart > 0 && counter % R.restart == 0)
+                {
+                    lnRestartAt = counter;
+                    lnRestartStart = sky.planes.empty() ? 0
+                        : std::clamp ((int) std::floor (geo::wrap360 (sky.planes.front().at (c.dataAt (t)).bearing) / (360.0 / kSteps)), 0, kSteps - 1);
+                    view.restartStart.store (lnRestartStart);
+                }
+                const int ps = patternStep (R, counter, cyc, lnRestartStart, lnRestartAt, 0x1234u);
+                view.step.store (ps);
+                const double stepS = (lnPos[(size_t) i + 1] - lnPos[(size_t) i]) * cycBeats * spb;
+                for (int l = 0; l < kLanes; ++l)
+                {
+                    if (! laneFires (R, mtx, l, counter, ps, lnRestartStart)) continue;
+                    if (R.degrade > 0 && rhash ((uint32_t) counter, 0xDE6u + (uint32_t) l) < R.degrade) continue;   // degradeBy
+                    // the aircraft behind the hit: the one in this cell, else the nearest in the band, else the l-th nearest
+                    int pi = mtx.plane[(size_t) l][(size_t) ps];
+                    if (pi < 0) { double bd = 1e30; for (int k = 0; k < (int) sky.planes.size(); ++k) if (bandOf (sky.planes[(size_t) k]) == l) { const double d = sky.planes[(size_t) k].at (c.data0).dist; if (d < bd) { bd = d; pi = k; } } }
+                    if (pi < 0 && ! sky.planes.empty()) pi = std::min (l, (int) sky.planes.size() - 1);
+                    const Plane* P = pi >= 0 ? &sky.planes[(size_t) pi] : nullptr;
+                    const auto w = P ? eventWeights (*P) : std::array<double, kNumEventTypes> { 1, 0, 0, 0, 0, 0, 0, 0, 0 };
+                    const int type = chooseEvent (w, R.events, rhash ((uint32_t) counter, 0xE1u + (uint32_t) l), rhash ((uint32_t) counter, 0xE2u + (uint32_t) l));
+                    view.firedAt[(size_t) l].store (sb); view.firedType[(size_t) l].store (type); view.firedStep[(size_t) l].store (ps);
+                    lanesHit (P, l, type, t, stepS, spb, R, c, out, led, 0);
+                    if (R.offBeats > 0) lanesHit (P, l, type, t + (int64_t) (R.offBeats * spb), stepS, spb, R, c, out, led, R.offSemis);
+                }
+            }
+        }
+    }
+
+    void lanesHit (const Plane* P, int lane, int type, int64_t t, double stepS, double spb, const RhythmParams& R, const Clock& c,
+                   EventQueue& out, NoteLedger& led, int semis)
+    {
+        NoteOut n;
+        if (P) { const auto a = P->at (c.dataAt (t)); n = map.note (*P, a, lane); }
+        if (R.drums) { n.note = drumNote (lane); n.ch = 9; n.bend = 0; n.cents = 0; }
+        else if (! P) n.note = map.scale.quantize (map.P.low + lane * 3);
+        n.note = std::clamp (n.note + semis, 0, 127);
+        if (semis != 0) n.vel = std::max (1, n.vel * 7 / 10);
+        const int k = expandEvent (type, stepS, spb, c.sr, R.bounce, rhash ((uint32_t) t, 0x77u), subs);
+        const uint32_t icao = P ? P->icao : 0;
+        for (int j = 0; j < k; ++j)
+        {
+            if (out.size() + 2 >= out.q.capacity()) break;   // never a note-on whose note-off could not be queued
+            NoteOut s = n;
+            s.vel = std::clamp ((int) std::lround (n.vel * subs[(size_t) j].vel), 1, 127);
+            const int64_t at = t + (int64_t) subs[(size_t) j].dt;
+            const double gap = j + 1 < k ? subs[(size_t) j + 1].dt - subs[(size_t) j].dt : stepS;
+            const int64_t len = std::max<int64_t> (16, (int64_t) std::min (gap * 0.85, R.drums ? 0.1 * c.sr : stepS * 0.9));
+            noteOn (at, s, icao, out, led, false);
+            noteOff (at + len, s.ch, s.note, out, led);
+        }
     }
 
     void followVoices (const Sky& sky, const GenParams& g, const Clock& c, EventQueue& out, NoteLedger& led)

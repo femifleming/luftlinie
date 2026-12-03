@@ -7,12 +7,13 @@
 #include "ui/FlowsPage.h"
 #include "ui/GlyphsPage.h"
 #include "ui/TypePage.h"
+#include "ui/LanesPage.h"
 #include "ui/MidiPage.h"
 
 namespace ll
 {
 // the window: a header (name, pages, the n/8 pill, the feed), the page carousel, and a footer of read-outs.
-// Pages slide sideways like the reel's carousel; arrow keys, 1-8, or a click on a page name move between them.
+// Pages slide sideways like the reel's carousel; arrow keys, 1-9, or a click on a page name move between them.
 class Editor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
