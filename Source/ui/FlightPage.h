@@ -31,7 +31,7 @@ public:
             p->from.empty() ? juce::String (geo::compass8 (p->track)) + "-bound" : juce::String (p->fromCity) + " " + juce::String::fromUTF8 ("\xe2\x86\x92") + " " + juce::String (p->toCity),
             ti ? juce::String (ti->name) : (p->type.empty() ? juce::String ("type unknown") : juce::String (p->type)),
             juce::String (flightNumber (p->callsign)).isEmpty() ? juce::String (p->label()) : juce::String (flightNumber (p->callsign)) };
-        const juce::Colour bgs[] = { col::paper, col::grey, col::ink, col::orange };
+        const juce::Colour bgs[] = { col::paper, col::grey, col::night, col::orange };
         const float bh = std::min (H / 4.6f, 92.0f);
         for (int i = 0; i < 4; ++i)
         {
@@ -47,7 +47,7 @@ public:
             if (tws[i].cursor (now) && now >= tws[i].t0)
             {
                 const float x = r.getX() + 12 + width (f, shown) + 3;
-                g.setColour (i == 2 ? col::paper : col::ink);
+                g.setColour (col::on (bgs[i]));
                 g.fillRect (x, r.getY() + bh * 0.18f, f.getHeight() * 0.5f, bh * 0.66f);
             }
             want (r, juce::String ((int) r.getWidth()) + " px");
@@ -56,7 +56,7 @@ public:
         {
             juce::Rectangle<float> r (3 * std::round (bh * 0.35f), 4 * bh, split - 3 * std::round (bh * 0.35f), H - 4 * bh);
             const auto alt = p->onGround ? juce::String ("on the ground") : (has (p->altFt) ? spaced (std::round (p->altFt / 25) * 25) + " ft" : juce::String ("-"));
-            g.setColour (col::ink); g.setFont (sans (std::min (r.getHeight() * 0.3f, 64.0f)));
+            g.setColour (col::onOrange); g.setFont (sans (std::min (r.getHeight() * 0.3f, 64.0f)));
             g.drawText (scr.get ("bigalt", alt, now), r.reduced (12), juce::Justification::topLeft, false);
             g.setFont (mono (16));
             const auto phase = juce::String (phaseName (p->phase)) + "  " + fx (p->phaseConf * 100, 0) + "%";
@@ -66,7 +66,7 @@ public:
             for (int k = 0; k < 8; ++k)
             {
                 juce::Rectangle<float> cell (r.getX() + 12 + k * cw, r.getBottom() - 46, cw - 3, 26);
-                g.setColour (col::ink); g.drawRect (cell, 1.0f);
+                g.setColour (col::onOrange); g.drawRect (cell, 1.0f);
                 if (k == p->phase) g.fillRect (cell.reduced (3));
                 g.setFont (mono (9)); g.drawText (phaseShort (k), cell.translated (0, 27).withHeight (11), juce::Justification::centredLeft, false);
             }
@@ -114,7 +114,7 @@ public:
             const bool hover = r.contains (mouse.toFloat()) && mouseIn;
             if (hover) { g.setColour (col::orange); g.fillRect (r); }
             g.setFont (f);
-            g.setColour (i == 0 ? col::ink : (hover ? col::ink : col::ink.withAlpha (0.86f)));
+            g.setColour (hover ? col::onOrange : (i == 0 ? col::ink : col::ink.withAlpha (0.86f)));
             g.drawText (rows[i].first, r.reduced (4, 0), juce::Justification::centredLeft, false);
             g.drawText (scr.get ("r" + juce::String ((int) i), rows[i].second, now), r.reduced (4, 0), juce::Justification::centredRight, false);
             if (hover) want (r.withTrimmedLeft (r.getWidth() - width (f, rows[i].second) - 10).reduced (0, 1), juce::String ((int) width (f, rows[i].second)) + " px");

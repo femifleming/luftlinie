@@ -14,12 +14,12 @@ public:
         label = "Place";
         valueText = [this] { const auto s = proc.engineSettings(); return juce::String (s.refCode) + "  " + juce::String (s.refName).substring (0, 26); };
         ed.setFont (mono (15));
-        ed.setColour (juce::TextEditor::backgroundColourId, col::ink);
-        ed.setColour (juce::TextEditor::textColourId, col::paper);
+        ed.setColour (juce::TextEditor::backgroundColourId, col::night);
+        ed.setColour (juce::TextEditor::textColourId, col::ink);
         ed.setColour (juce::TextEditor::highlightColourId, col::orange);
-        ed.setColour (juce::TextEditor::outlineColourId, col::ink);
+        ed.setColour (juce::TextEditor::outlineColourId, col::dim);
         ed.setColour (juce::TextEditor::focusedOutlineColourId, col::orange);
-        ed.setColour (juce::CaretComponent::caretColourId, col::paper);
+        ed.setColour (juce::CaretComponent::caretColourId, col::ink);
         ed.setTextToShowWhenEmpty ("EGLL, HND, Reykjavik, 40.64, -73.78", col::dimPaper);
         ed.addListener (this);
         addChildComponent (ed);
@@ -170,13 +170,13 @@ public:
         {
             auto r = place.getBounds().toFloat().translated (0, (float) place.getHeight() + 2);
             r.setHeight (24.0f * (float) suggestions.size());
-            g.setColour (col::ink); g.fillRect (r);
+            g.setColour (col::night); g.fillRect (r);
             for (size_t i = 0; i < suggestions.size(); ++i)
             {
                 const auto& a = geography()->airports()[(size_t) suggestions[i]];
                 juce::Rectangle<float> rr (r.getX(), r.getY() + 24.0f * i, r.getWidth(), 24);
-                if (rr.contains (mouse.toFloat())) { g.setColour (col::orange); g.fillRect (rr); g.setColour (col::ink); }
-                else g.setColour (col::paper);
+                if (rr.contains (mouse.toFloat())) { g.setColour (col::orange); g.fillRect (rr); g.setColour (col::onOrange); }
+                else g.setColour (col::ink);
                 g.setFont (mono (13));
                 g.drawText (juce::String (a.iata.empty() ? a.icao : a.iata) + "  " + juce::String (a.name), rr.reduced (6, 0), juce::Justification::centredLeft, true);
             }

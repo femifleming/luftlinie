@@ -52,7 +52,7 @@ public:
             const float target = 20 + (float) (std::clamp (cents, -100.0, 100.0) + 100) / 200.0f * rw;
             const float x = gl.to (target, 0.18f);
             g.fillRect (x - 1, ry - 10, 2.0f, 26.0f);
-            if (std::abs (cents) > 100) tag (g, cents > 0 ? ">100" : "<-100", cents > 0 ? 20 + rw - 40 : 22, ry - 4, col::orange, col::ink, 12);
+            if (std::abs (cents) > 100) tag (g, cents > 0 ? ">100" : "<-100", cents > 0 ? 20 + rw - 40 : 22, ry - 4, col::orange, col::onOrange, 12);
             want (juce::Rectangle<float> (x - 5, ry - 12, 10, 30), juce::String (cents, 2) + " ct");
             want (tr, juce::String (no.note) + "  " + juce::String (noteHz (no.note), 2) + " Hz");
         }

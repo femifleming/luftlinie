@@ -121,6 +121,14 @@ notes and timing), `LuftlinieTest` / `LotseTest` (parsers on recorded responses,
 traffic, the simulator, the processor end to end, state, the editor; `--shots <dir>` saves every page, `--live` uses the
 real network), `HostCheck <plug-in>…` (loads the built VST3/AU as a host does and plays it for a minute).
 
+## Credits
+
+The look and motion of the interface — the flap-scrambled values, typewriter headlines, measuring overlays with
+handles and pixel tags, chemical-formula subscripts, the grey/paper/ink/orange palette (here in a dark version) and the carousel of pages — are
+modelled on **peregrinstudio**'s Instagram post *Systems in Systemia® 2/3*
+([instagram.com/peregrinstudio](https://www.instagram.com/peregrinstudio/)). All credit for that design language goes to
+them; Luftlinie is an independent project, not made or endorsed by peregrinstudio.
+
 ## Licences
 
 Code: AGPL-3.0 (see LICENSE; JUCE is used under the AGPL). Fonts: Inter and IBM Plex Mono, SIL Open Font License (texts

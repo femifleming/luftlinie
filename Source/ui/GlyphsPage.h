@@ -11,7 +11,7 @@ class GlyphsPage : public Page
 public:
     explicit GlyphsPage (Processor& p) : Page (p) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); showCrosshair = false; }
     juce::String title() const override { return "glyphs"; }
-    juce::Colour background() const override { return col::ink; }
+    juce::Colour background() const override { return col::night; }
 
     void tick() override
     {
@@ -82,14 +82,14 @@ public:
         {
             const float fresh = std::clamp (1.0f - q.age / 0.9f, 0.0f, 1.0f);
             const float fade = std::clamp ((q.life - q.age) / 2.0f, 0.0f, 1.0f);
-            const juce::Colour colr = fresh > 0 ? col::orange.interpolatedWith (col::paper, 1 - fresh) : col::paper.interpolatedWith (col::dimPaper, std::min (1.0f, q.age / 6.0f));
+            const juce::Colour colr = fresh > 0 ? col::orange.interpolatedWith (col::ink, 1 - fresh) : col::ink.interpolatedWith (col::dimPaper, std::min (1.0f, q.age / 6.0f));
             g.setColour (colr.withAlpha (fade));
             juce::Graphics::ScopedSaveState ss (g);
             g.addTransform (juce::AffineTransform::rotation (q.rot).translated (q.p));
             g.setFont (sans (q.size, true));
             g.drawSingleLineText (juce::String::charToString (q.ch), (int) (-q.size * 0.3f), (int) (q.size * 0.35f));
         }
-        g.setColour (col::paper); g.setFont (mono (11));
+        g.setColour (col::ink); g.setFont (mono (11));
         g.drawSingleLineText (juce::String ((int) parts.size()) + " glyphs", 16, getHeight() - 14);
     }
 

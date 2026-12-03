@@ -10,14 +10,17 @@ namespace ll::ui
 {
 namespace col
 {
-inline const juce::Colour grey   { 0xffb5aea9 };   // the main field
-inline const juce::Colour paper  { 0xffedeae2 };
-inline const juce::Colour ink    { 0xff131311 };
-inline const juce::Colour orange { 0xfff2a71d };
-inline const juce::Colour dim    { 0xff8a847f };   // secondary text on grey
-inline const juce::Colour dimInk { 0xff5c5854 };
-inline const juce::Colour dimPaper { 0xff9d9a94 }; // secondary text on ink
-inline juce::Colour on (juce::Colour bg) { return bg == ink ? paper : ink; }
+// dark: three dark fields, light type on all of them, dark type only on the orange
+inline const juce::Colour grey     { 0xff252321 };   // the main field
+inline const juce::Colour paper    { 0xff1a1917 };   // the second field (board, flows, flight)
+inline const juce::Colour night    { 0xff0d0d0c };   // the darkest: header, footer, type and glyph pages, editors
+inline const juce::Colour ink      { 0xffe9e5dc };   // type on every field
+inline const juce::Colour orange   { 0xfff2a71d };
+inline const juce::Colour onOrange { 0xff131311 };   // type on orange
+inline const juce::Colour dim      { 0xff716c66 };   // secondary (aircraft on the ground)
+inline const juce::Colour dimInk   { 0xff8e8982 };   // column heads and labels
+inline const juce::Colour dimPaper { 0xff8e8982 };
+inline juce::Colour on (juce::Colour bg) { return bg == orange ? onOrange : ink; }
 }
 
 struct Fonts
@@ -184,7 +187,7 @@ inline void measure (juce::Graphics& g, juce::Rectangle<float> r, const juce::St
         for (float fy : { 0.0f, 0.5f, 1.0f })
             if (! (fx == 0.5f && fy == 0.5f))
                 handle (g, r.getX() + r.getWidth() * fx, r.getY() + r.getHeight() * fy, c, 4.5f);
-    if (label.isNotEmpty()) tag (g, label, r.getRight() + 5, r.getCentreY(), c, col::ink);
+    if (label.isNotEmpty()) tag (g, label, r.getRight() + 5, r.getCentreY(), c, col::on (c));
 }
 
 // crosshair guides through the pointer with the X/Y read-out box at the top
@@ -200,7 +203,7 @@ inline void crosshair (juce::Graphics& g, juce::Rectangle<int> area, juce::Point
     juce::Rectangle<float> r ((float) p.x - w / 2, (float) area.getY() + 4, w, 12);
     r = r.withX (juce::jlimit ((float) area.getX() + 2, (float) area.getRight() - w - 2, r.getX()));
     g.setColour (col::ink); g.fillRect (r);
-    g.setColour (col::paper); g.setFont (f);
+    g.setColour (col::night); g.setFont (f);
     g.drawText (s, r, juce::Justification::centred, false);
 }
 

@@ -30,7 +30,7 @@ public:
             juce::Path d; const float dash[] = { 1.5f, 4.0f };
             juce::PathStrokeType (1.0f).createDashedStroke (d, ring, dash, 2);
             g.setColour (col::ink.withAlpha (0.45f)); g.fillPath (d);
-            tag (g, juce::String ((int) std::round (r / 1000.0)) + " km", pr.c.x + rp + 2, pr.c.y, col::ink, col::paper, 11);
+            tag (g, juce::String ((int) std::round (r / 1000.0)) + " km", pr.c.x + rp + 2, pr.c.y, col::ink, col::night, 11);
         }
         g.setColour (col::ink.withAlpha (0.4f));
         g.drawLine (pr.c.x - 8, pr.c.y, pr.c.x + 8, pr.c.y, 1); g.drawLine (pr.c.x, pr.c.y - 8, pr.c.x, pr.c.y + 8, 1);
@@ -58,7 +58,7 @@ public:
             const float rr = (float) (viewM * pr.pxPerM) * 0.98f;
             const auto at = pr.c + juce::Point<float> (std::sin ((float) geo::rad (beam)), -std::cos ((float) geo::rad (beam))) * rr;
             g.setColour (col::orange); g.fillRect (at.x - 3, at.y - 3, 6.0f, 6.0f);
-            tag (g, "B " + fx (beam, 0).paddedLeft ('0', 3), at.x + 6, at.y, col::orange, col::ink, 12);
+            tag (g, "B " + fx (beam, 0).paddedLeft ('0', 3), at.x + 6, at.y, col::orange, col::onOrange, 12);
         }
 
         auto& log = Processor::isLotse ? proc.lotse.hits : proc.gen.hits;
@@ -96,12 +96,12 @@ public:
             {
                 const float grow = (float) (1.0 - since / 0.9);
                 g.setColour (col::orange); g.fillRect (pt.x - sz / 2 - 3 * grow, pt.y - sz / 2 - 3 * grow, sz + 6 * grow, sz + 6 * grow);
-                tag (g, noteName (fl->second.note), pt.x + 8, pt.y - 12, col::orange, col::ink, 13);
+                tag (g, noteName (fl->second.note), pt.x + 8, pt.y - 12, col::orange, col::onOrange, 13);
             }
             g.setColour (col::ink);
             if (p.onGround) g.drawRect (pt.x - sz / 2, pt.y - sz / 2, sz, sz, 1.0f);
             else g.fillRect (pt.x - sz / 2, pt.y - sz / 2, sz, sz);
-            if (! p.emergency.empty()) tag (g, "SQK " + juce::String (p.squawkStr), pt.x + 8, pt.y + 14, col::ink, col::orange, 12);
+            if (! p.emergency.empty()) tag (g, "SQK " + juce::String (p.squawkStr), pt.x + 8, pt.y + 14, col::night, col::orange, 12);
             // label
             if ((! p.onGround || zoom < 0.3) && (zoom < 1.6 || std::hypot (a.x, a.y) < viewM * 0.6))
             {
@@ -140,7 +140,7 @@ public:
         if (tw.cursor (now))
         {
             const float x = 16 + width (sans (30), title) + 2;
-            g.setColour (col::paper); g.fillRect (x, y + 2, 16.0f, 30.0f);
+            g.setColour (col::ink); g.fillRect (x, y + 2, 16.0f, 30.0f);
         }
         y += 44;
         int shown = 0;
@@ -150,7 +150,7 @@ public:
             const auto line = juce::String (u.airport) + " " + juce::String (u.runway) + (u.arrivals ? "  arr" : "  dep");
             juce::Rectangle<float> r (10, y, 330, 34);
             if (shown == 0) { g.setColour (col::orange); g.fillRect (r); }
-            g.setColour (col::ink); g.setFont (sans (26));
+            g.setColour (shown == 0 ? col::onOrange : col::ink); g.setFont (sans (26));
             g.drawText (line, r.reduced (6, 0), juce::Justification::centredLeft, false);
             g.setFont (mono (22));
             g.drawText (juce::String (u.votes), r.reduced (6, 0), juce::Justification::centredRight, false);

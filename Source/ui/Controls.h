@@ -23,8 +23,8 @@ public:
         const auto r = getLocalBounds().toFloat();
         const bool hot = isMouseOverOrDragging() || highlight;
         juce::Colour fill = bg, fg = col::on (bg);
-        if (dragging) { fill = col::ink; fg = col::paper; }
-        else if (hot) { fill = col::orange; fg = col::ink; }
+        if (dragging) { fill = col::ink; fg = col::night; }
+        else if (hot) { fill = col::orange; fg = col::onOrange; }
         if (fill != bg) { g.setColour (fill); g.fillRect (r); }
         g.setColour (fg.withAlpha (enabled() ? 1.0f : 0.45f));
         g.setFont (monoLabel ? mono (textH) : sans (textH));
@@ -36,7 +36,7 @@ public:
         {
             const auto t = juce::String (getWidth()) + " px";
             const auto f = monoMed (8.5f);
-            g.setColour (col::ink); g.setFont (f);
+            g.setColour (fg); g.setFont (f);
             g.drawText (t, r.withTrimmedLeft (r.getWidth() * 0.5f).withHeight (10).translated (-6, 0), juce::Justification::topRight, false);
         }
     }
@@ -107,8 +107,8 @@ public:
         if (! param || (param->getNumSteps() > 1 && param->getNumSteps() < 200)) return;
         auto* ed = new juce::TextEditor();
         ed->setFont (mono (textH));
-        ed->setColour (juce::TextEditor::backgroundColourId, col::ink);
-        ed->setColour (juce::TextEditor::textColourId, col::paper);
+        ed->setColour (juce::TextEditor::backgroundColourId, col::night);
+        ed->setColour (juce::TextEditor::textColourId, col::ink);
         ed->setColour (juce::TextEditor::outlineColourId, col::orange);
         ed->setText (param->getCurrentValueAsText(), false);
         ed->setJustification (juce::Justification::centredRight);

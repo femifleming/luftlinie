@@ -11,7 +11,7 @@ class TypePage : public Page
 public:
     using Page::Page;
     juce::String title() const override { return "type"; }
-    juce::Colour background() const override { return col::ink; }
+    juce::Colour background() const override { return col::night; }
 
     void draw (juce::Graphics& g) override
     {
@@ -36,7 +36,7 @@ public:
             tws[i].set (lines[i], std::max (t0 + i * 0.4, now));   // the level (line 3) flaps instead of retyping
             juce::String shownText = i == 2 ? scr.get ("lvl", lines[i], now) : tws[i].shown (now);
             const float y = 24 + i * h * 1.04f;
-            g.setColour (col::paper); g.setFont (f);
+            g.setColour (col::ink); g.setFont (f);
             g.drawSingleLineText (shownText, 24, (int) (y + fit * 0.8f));
             if (i < 2 && tws[i].cursor (now))
             {
@@ -56,14 +56,14 @@ public:
         for (int k = 0; k < kNumPhases; ++k)
         {
             juce::Rectangle<float> r (split + 30, 20 + k * rh, W - split - 50, rh);
-            g.setColour (col::paper); g.setFont (f);
+            g.setColour (col::ink); g.setFont (f);
             g.drawText (names[k], r, juce::Justification::centredLeft, false);
             const auto num = juce::String (s.phaseCount[k]);
             const float nw = width (f, num) + 12;
             juce::Rectangle<float> nr (r.getRight() - nw, r.getY() + rh * 0.12f, nw, rh * 0.76f);
-            if (k == best && s.phaseCount[k] > 0) { g.setColour (col::orange); g.fillRect (nr); g.setColour (col::ink); }
+            if (k == best && s.phaseCount[k] > 0) { g.setColour (col::orange); g.fillRect (nr); g.setColour (col::onOrange); }
             g.drawText (scr.get ("ph" + juce::String (k), num, now), nr, juce::Justification::centred, false);
-            g.setColour (col::paper.withAlpha (0.18f)); g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1.0f);
+            g.setColour (col::ink.withAlpha (0.18f)); g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1.0f);
             want (r, fx (s.planes.empty() ? 0.0 : 100.0 * s.phaseCount[k] / (double) s.planes.size(), 0) + " %");
         }
     }

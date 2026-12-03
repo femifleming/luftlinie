@@ -61,8 +61,8 @@ public:
             const bool isPlaying = p.icao == playingIcao;
             const bool hover = r.contains (mouse.toFloat()) && mouseIn;
             juce::Colour fg = p.onGround ? col::dim : col::ink;
-            if (isPlaying) { g.setColour (col::ink); g.fillRect (r); fg = col::paper; }
-            else if (hover || p.icao == picked) { g.setColour (hover ? col::orange : col::grey); g.fillRect (r); fg = col::ink; }
+            if (isPlaying) { g.setColour (col::ink); g.fillRect (r); fg = col::night; }
+            else if (hover || p.icao == picked) { g.setColour (hover ? col::orange : col::grey); g.fillRect (r); fg = hover ? col::onOrange : col::ink; }
             if (hover) hoverRow = p.icao;
             const auto key = juce::String::toHexString ((int) p.icao);
             const auto alt = p.onGround ? juce::String ("GND") : (has (p.altFt) ? (p.altFt >= 18000 ? "FL" + juce::String ((int) std::round (p.altFt / 100)).paddedLeft ('0', 3) : juce::String ((int) std::round (p.altFt / 100) * 100)) : juce::String ("-"));
@@ -89,7 +89,7 @@ public:
                 for (int k = 0; k < 4; ++k)
                 {
                     juce::Rectangle<float> cell (cx + k * (sz * 1.6f), r.getCentreY() - sz / 2, sz * 1.3f, sz);
-                    g.setColour (col::paper);
+                    g.setColour (col::night);
                     if (k == (int) std::fmod (proc.beatNow.load() * 4, 4.0)) g.fillRect (cell); else g.drawRect (cell, 1.0f);
                 }
             }

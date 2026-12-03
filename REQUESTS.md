@@ -11,3 +11,9 @@ What was asked for, in the words it was typed.
 > windows and linux, test it, then commit it and push it. open it when you're done.
 
 (typing slips corrected; the attached screen recording was the design reference)
+
+## 2026-12-03 — v1.1.0
+
+> make everything dark themed
+
+> credit the original artist that made that post in the github somewhere

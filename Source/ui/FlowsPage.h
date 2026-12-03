@@ -49,7 +49,7 @@ public:
             g.drawText (juce::String (k + 1).paddedLeft (' ', 2), r.withWidth (30), juce::Justification::centredLeft, false);
             juce::Rectangle<float> symR (r.getX() + 34, r.getY() + 2, width (f, sym) + 8, rowH - 4);
             if (on || hover) { g.setColour (on ? col::orange : col::ink); g.fillRect (symR); }
-            g.setColour (on ? col::ink : (hover ? col::paper : col::ink));
+            g.setColour (on ? col::onOrange : (hover ? col::night : col::ink));
             g.drawText (sym, symR, juce::Justification::centred, false);
             drawSub (g, formula, r.getX() + 120, r.getCentreY() + f.getHeight() * 0.32f, f, col::ink);
             g.setColour (col::ink);
@@ -113,8 +113,9 @@ public:
                            + fx (modelMean (k, 2) * 1000, 0).paddedLeft (' ', 12)
                            + juce::String (s.phaseCount[k]).paddedLeft (' ', 7);
             juce::Rectangle<float> r (colW + 8, py + k * ph, colW - 16, ph);
-            if (s.phaseCount[k] > 0 && k == busiestPhase (s)) { g.setColour (col::orange); g.fillRect (r); }
-            g.setColour (col::ink); g.setFont (mono (ph * 0.62f));
+            const bool busiest = s.phaseCount[k] > 0 && k == busiestPhase (s);
+            if (busiest) { g.setColour (col::orange); g.fillRect (r); }
+            g.setColour (busiest ? col::onOrange : col::ink); g.setFont (mono (ph * 0.62f));
             g.drawText (row, r.reduced (8, 0), juce::Justification::centredLeft, false);
         }
     }

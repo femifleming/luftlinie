@@ -89,24 +89,24 @@ void Editor::paint (juce::Graphics& g)
     const double now = nowS();
     const float W = (float) getWidth();
     // header on ink
-    g.setColour (col::ink); g.fillRect (0, 0, getWidth(), headerH);
-    g.setColour (col::paper); g.setFont (sans (22, true));
+    g.setColour (col::night); g.fillRect (0, 0, getWidth(), headerH);
+    g.setColour (col::ink); g.setFont (sans (22, true));
     g.drawSingleLineText (JucePlugin_Name, 16, 30);
     for (int i = 0; i < (int) pages.size(); ++i)
     {
         const auto r = tabRect (i);
         const bool on = i == current, hover = r.contains (mouse.toFloat());
         if (on) { g.setColour (col::orange); g.fillRect (r); }
-        else if (hover) { g.setColour (col::paper.withAlpha (0.15f)); g.fillRect (r); }
-        g.setColour (on ? col::ink : col::paper);
+        else if (hover) { g.setColour (col::ink.withAlpha (0.12f)); g.fillRect (r); }
+        g.setColour (on ? col::onOrange : col::ink);
         g.setFont (mono (13));
         g.drawText (pages[(size_t) i]->title(), r, juce::Justification::centred, false);
     }
     // the n/8 pill
     const auto pill = juce::String (current + 1) + "/" + juce::String ((int) pages.size());
     juce::Rectangle<float> pr (W - 64, 12, 44, 20);
-    g.setColour (juce::Colour (0xff3a3936)); g.fillRoundedRectangle (pr, 10);
-    g.setColour (col::paper); g.setFont (monoMed (11));
+    g.setColour (juce::Colour (0xff2e2c29)); g.fillRoundedRectangle (pr, 10);
+    g.setColour (col::ink); g.setFont (monoMed (11));
     g.drawText (pill, pr, juce::Justification::centred, false);
     // the feed status
     juce::String st;
@@ -123,14 +123,14 @@ void Editor::paint (juce::Graphics& g)
     const float sx = W - 80 - sw;
     if (sx > tabRect ((int) pages.size() - 1).getRight() + 10)
     {
-        g.setColour (sky && ! sky->error.empty() ? col::orange : col::paper.withAlpha (0.75f));
+        g.setColour (sky && ! sky->error.empty() ? col::orange : col::ink.withAlpha (0.75f));
         g.drawSingleLineText (st, (int) sx, 27);
     }
 
     // footer: place, clock, notes
     auto fr = getLocalBounds().removeFromBottom (footerH).toFloat();
-    g.setColour (col::ink); g.fillRect (fr);
-    g.setColour (col::paper.withAlpha (0.8f)); g.setFont (mono (11));
+    g.setColour (col::night); g.fillRect (fr);
+    g.setColour (col::ink.withAlpha (0.8f)); g.setFont (mono (11));
     juce::String left;
     if (sky) left = juce::String (sky->refCode) + "  " + dms (sky->ref.lat, sky->ref.lon) + "  r " + ui::fx (sky->radiusM / 1000.0, 0) + " km";
     g.drawText (left, fr.reduced (12, 0), juce::Justification::centredLeft, false);
