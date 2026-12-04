@@ -264,11 +264,13 @@ static void editorShots (const juce::String& dir, bool live)
         {
             setParam (*p, "ln3mode", (float) kLmGrid); setParam (*p, "ln5mode", (float) kLmTable); setParam (*p, "ln1mode", (float) kLmEuclid);
             setParam (*p, "swing", 0.4f); setParam (*p, "micro", 0.6f); setParam (*p, "events", 0.8f); setParam (*p, "restart", 2.f);
+            setParam (*p, "pdWarp", 0.55f); setParam (*p, "durs", 0.7f); setParam (*p, "squeeze", 1.6f); setParam (*p, "memory", 0.5f);
         }
         if (Processor::isLotse) setParam (*p, "events", ed->page (i).title() == "lanes" ? 0.8f : 0.f);
+        if (Processor::isLotse) setParam (*p, "memory", ed->page (i).title() == "lanes" ? 0.5f : 0.f);
         for (int f = 0; f < 90; ++f)   // 1.5 s of frames with audio running
         {
-            for (int k = 0; k < 2; ++k) { juce::MidiBuffer m; if (Processor::isLotse && f % 6 == 0) m.addEvent (juce::MidiMessage::noteOn (1, 48 + (f / 6) % 24, (juce::uint8) 100), 0); p->processBlock (buf, m); }
+            for (int k = 0; k < (ed->page (i).title() == "lanes" ? 14 : 2); ++k) { juce::MidiBuffer m; if (Processor::isLotse && f % 6 == 0) m.addEvent (juce::MidiMessage::noteOn (1, 48 + (f / 6) % 24, (juce::uint8) 100), 0); p->processBlock (buf, m); }
             ed->renderFrame();
             if (f % 3 == 0) ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);   // headless: paint so the motion runs
             juce::Thread::sleep (16);

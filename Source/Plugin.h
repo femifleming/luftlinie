@@ -5,6 +5,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "flight/Engine.h"
 #include "midi/Lanes.h"
+#include "midi/Memory.h"
 #include "synth/Contrail.h"
 
 #ifndef LL_LOTSE
@@ -47,6 +48,7 @@ public:
     Engine engine;
     Generator gen;
     Lotse lotse;
+    Memory memory;
     Lanes lanes;
     std::atomic<uint32_t> picked { 0 };          // aircraft chosen on screen (Lotse focus "picked", highlight)
     std::atomic<double> bpmNow { 120 }, beatNow { 0 };

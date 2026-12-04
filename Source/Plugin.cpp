@@ -55,6 +55,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout()
         L.add (std::make_unique<API> (juce::ParameterID ("lane" + si + "cc", 1), "CC lane " + si + " number", 0, 127, 19 + i));
     }
     add (new API (pid ("laneCh"), "CC channel", 1, 16, 1));
+    // ---- memory (K-Devices TATAT's Liv-Mem): a loop of what went out, let go of when the traffic changes
+    add (new APF (pid ("memory"), "Memory", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
+    add (new APC (pid ("memBars"), "Memory length", juce::StringArray { "1 bar", "2 bars", "4 bars", "8 bars" }, 1));
+    add (new APB (pid ("memRenew"), "Renew with traffic", true));
 
     if (! isLotse)
     {
@@ -99,6 +103,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout()
         add (new APF (pid ("bounce"), "Bounce ratio", juce::NormalisableRange<float> (0.5f, 0.97f), 0.9f, unit ("", 2)));
         add (new APB (pid ("drums"), "Drums (ch 10)", true));
         add (new APF (pid ("density"), "Density", juce::NormalisableRange<float> (0.f, 2.f), 1.f, pct));
+        // ---- the phase (K-Devices DRIV / ESQ / MOOR, heard in Mark Fell's Multistability), each read from the sky
+        add (new APF (pid ("pdWarp"), "Warp to nearest", juce::NormalisableRange<float> (-0.9f, 0.9f), 0.f, pct));
+        add (new APF (pid ("squeeze"), "Squeeze by crowd", juce::NormalisableRange<float> (1.f, 4.f, 0.f, 0.6f), 1.f, unit ("x", 2)));
+        add (new APF (pid ("durs"), "Durations by aircraft", juce::NormalisableRange<float> (0.f, 1.f), 0.f, pct));
     }
     else
     {
@@ -160,7 +168,7 @@ void Processor::prepareToPlay (double sampleRate, int)
     synth.prepare (sampleRate);
     queue.clear();
     emitter.led.clear();
-    gen.reset(); lotse.reset();
+    gen.reset(); lotse.reset(); memory.reset();
 #if JUCE_MAC || JUCE_LINUX
     if (wrapperType == wrapperType_Standalone && virtualOut == nullptr)
     {
@@ -207,6 +215,7 @@ void Processor::readParams (MapParams& m, GenParams& g, LotseParams& l)
         R.every = everys[std::clamp ((int) p ("every"), 0, 4)]; R.everyOp = (int) p ("everyOp");
         R.degrade = p ("degrade"); R.offBeats = offBeats ((int) p ("offT")); R.offSemis = (int) p ("offSemis");
         R.events = p ("events"); R.bounce = p ("bounce"); R.drums = p ("drums") > 0.5f; R.density = p ("density");
+        R.pdWarp = p ("pdWarp"); R.squeeze = p ("squeeze"); R.durs = p ("durs");
     }
     else
     {
@@ -317,6 +326,13 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     }
     lanes.process (*sky, c, isLotse ? lotse.beamDeg.load() : gen.beamDeg.load(), queue);
 
+    // ---- memory: schedule the loop's notes, then hold back live ones as they go out
+    const double memAmt = p ("memory");
+    static const int memBars[] = { 1, 2, 4, 8 };
+    const uint32_t memKey = isLotse ? lotse.focusIcao.load() : (sky->planes.empty() ? 0u : sky->planes.front().icao);
+    memory.begin (c.beat0, c.beatAt (c.s0 + n), memAmt, memBars[std::clamp ((int) p ("memBars"), 0, 3)], p ("memRenew") > 0.5f, memKey,
+                  [&] (double b) { return c.sampleAtBeat (b); }, queue);
+
     // ---- emit
     portBuf.clear();
     int nOut = 0, evOut = 0;
@@ -350,6 +366,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         else if (type == 0x90 && d2 > 0) ++nOut;
     };
     queue.popUntil (c.s0 + n, [&] (const Ev& e) {
+        if (! memory.pass (e, c.beatAt (e.t), memAmt, memKey)) return;
         const int off = (int) std::clamp<int64_t> (e.t - c.s0, 0, n - 1);
         emitter.emit (e, off, sink);
     });

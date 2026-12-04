@@ -362,7 +362,7 @@ private:
                 // a new cycle: read the sky once, freeze its timing for the whole cycle
                 lnCycle = cyc;
                 mtx.build (sky, c.dataAt (std::clamp (c.sampleAtBeat (cyc * cycBeats), c.s0, c.s0 + c.n)), map.radius, R.density);
-                stepPositions (R, mtx.rate, lnPos);
+                stepPositions (R, mtx, lnPos);
                 for (int i = 0; i <= kSteps; ++i) view.pos[(size_t) i].store ((float) lnPos[(size_t) i]);
                 for (int l = 0; l < kLanes; ++l) for (int s = 0; s < kSteps; ++s) view.prob[(size_t) (l * kSteps + s)].store (mtx.prob[(size_t) l][(size_t) s]);
                 for (int s = 0; s < kSteps; ++s) view.table[(size_t) s].store (mtx.table[(size_t) s]);

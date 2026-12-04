@@ -31,3 +31,15 @@ What was asked for, in the words it was typed.
 
 ## 1.2.2 (2026-12-03)
 - Same as 1.2.0/1.2.1; the Windows host check now reads the Release plug-ins explicitly (Visual Studio makes empty folders for every configuration).
+
+## 1.3.0 (2026-12-03)
+> can you analyze the music in this foler [Mark Fell, Multistability], i think you can figure out whats happening with the midi effects from listening, also i beleiave secodn woman uses k devices plugins https://k-devices.com/products/?filter_tool-type=midi can you take what makes sense from these two references and add them as midi effects, or implemn them somehow into the luftlinie plugin/app? then updat the pdf manual and video manual and commit and push it and build it. and test it. etc.
+
+> look at the k devices manuals and readmes and plugn screenshots to figure out how they work, just add what makes sense not everything
+
+> everything you add still needs to interface adn be influenced by the real time flight information like the rest of the plugin.
+
+> make a pdf manual
+
+- Lanes: **Warp to nearest** (DRIV's phase distortion, centred on the nearest aircraft's bearing), **Squeeze by crowd** (ESQ's Compress, as far as the knob in a crowded sky), **Durations by aircraft** (MOOR / Twistor durations 25-400 % with Length Lock, picked by the nearest aircraft's identities).
+- Both plug-ins: **Memory** (TATAT's Liv-Mem), a 1-8 bar loop of what went out, renewed when a new aircraft becomes the nearest (Lotse: the focus aircraft).

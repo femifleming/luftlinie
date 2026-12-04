@@ -15,11 +15,12 @@ public:
         showCrosshair = false;
         auto& s = p.apvts;
         if (! Processor::isLotse)
-            for (auto id : { "mode", "div", "divUp", "warp", "stumble", "swing", "spiral", "micro", "restart", "every", "everyOp",
-                             "degrade", "offT", "offSemis", "events", "bounce", "drums", "density" })
+            for (auto id : { "mode", "div", "divUp", "warp", "stumble", "swing", "spiral", "micro", "pdWarp", "squeeze", "durs",
+                             "restart", "every", "everyOp", "degrade", "offT", "offSemis", "events", "bounce", "drums", "density",
+                             "memory", "memBars", "memRenew" })
                 addParam (s, id);
         else
-            for (auto id : { "events", "bounce", "rate", "degrade", "offT", "offSemis", "stumble", "focus" })
+            for (auto id : { "events", "bounce", "rate", "degrade", "offT", "offSemis", "stumble", "focus", "memory", "memBars", "memRenew" })
                 addParam (s, id);
     }
     juce::String title() const override { return "lanes"; }
@@ -27,7 +28,7 @@ public:
 
     void resized() override
     {
-        const int rh = juce::jlimit (20, 28, (getHeight() - 40) / 19);
+        const int rh = juce::jlimit (18, 28, (getHeight() - 40) / 25);
         int y = 14;
         for (auto& r : rows) { r->setBounds (getWidth() - colW() - 16, y, colW(), rh); r->textH = rh * 0.6f; y += rh + 2; }
     }
@@ -36,7 +37,7 @@ public:
     {
         const float W = (float) getWidth() - colW() - 30, H = (float) getHeight();
         const float evH = std::min (190.0f, H * 0.28f);
-        if (! Processor::isLotse) grid (g, { 20, 14, W - 20, H - evH - 34 });
+        if (! Processor::isLotse) { grid (g, { 20, 14, W - 20, H - evH - 64 }); memoryStrip (g, { 20, H - evH - 54, W - 20, 30 }); }
         else
         {
             // the last event, large, flapping in like the board
@@ -48,6 +49,7 @@ public:
             g.drawText ("last input note  " + (proc.lotse.lastIn.load() >= 0 ? juce::String (noteName (proc.lotse.lastIn.load())) : juce::String ("-"))
                         + "   out  " + (proc.lotse.lastOut.load() >= 0 ? juce::String (noteName (proc.lotse.lastOut.load())) : juce::String ("-")),
                         juce::Rectangle<float> (20, y + h * 1.25f, W - 20, 16), juce::Justification::centredLeft, false);
+            memoryStrip (g, { 20, std::min (H - 40, y + h * 1.25f + 30), W - 20, 30 });
         }
         events (g, Processor::isLotse ? juce::Rectangle<float> (20, 14, W - 20, std::min (H - 28, 14 + 9 * 40.0f)) : juce::Rectangle<float> (20, H - evH - 10, W - 20, evH));
     }
@@ -98,11 +100,12 @@ private:
         Mapper mp; mp.prepare (proc.mapParams(), *sky);
         mtx.build (*sky, dataNow, mp.radius, P ("density"));
         RhythmParams R; R.swing = P ("swing"); R.spiral = P ("spiral"); R.microRate = P ("micro");
+        R.pdWarp = P ("pdWarp"); R.squeeze = P ("squeeze"); R.durs = P ("durs");
         std::array<double, kSteps + 1> pos {};
-        stepPositions (R, mtx.rate, pos);
+        stepPositions (R, mtx, pos);
         const float labelW = std::min (250.0f, r.getWidth() * 0.24f);
         const float gx = r.getX() + labelW, gw = r.getWidth() - labelW;
-        const float rowH = (r.getHeight() - 40) / kLanes;
+        const float rowH = (r.getHeight() - 54) / kLanes;
         const float fT = juce::jlimit (10.0f, 15.0f, rowH * 0.34f);
         // column edges from the cycle's step positions
         std::array<float, kSteps + 1> xs {};
@@ -179,6 +182,26 @@ private:
             g.fillRect (xs[(size_t) rs], top + rowH * kLanes, 2.0f, 6.0f);
             g.drawText ("restart", juce::Rectangle<float> (xs[(size_t) rs] + 4, top + rowH * kLanes, 60, 10), juce::Justification::centredLeft, false);
         }
+        // warp: where the playhead rushes (or drags), at the nearest aircraft's bearing
+        const double k = std::max (1e-6, pos[kSteps]);   // squeezed: the steps end at pos[kSteps], then silence
+        if (std::abs (P ("pdWarp")) > 0.004f && on)
+        {
+            const float x = gx + gw * (float) (mtx.warpAt * k);
+            g.setColour (col::orange.withAlpha (0.55f));
+            for (float yy = top; yy < top + rowH * kLanes; yy += 6) g.fillRect (x, yy, 1.0f, 3.0f);
+            const juce::String who = sky->planes.empty() ? juce::String ("-") : juce::String (sky->planes.front().label());
+            tag (g, (P ("pdWarp") > 0 ? "rush " : "drag ") + who, x + 3, top + rowH * kLanes - 14, col::orange, col::onOrange, 10);
+        }
+        if (k < 0.999 && on)
+        {
+            const float x0 = xs[kSteps], x1 = gx + gw;
+            g.setColour (col::dim);
+            for (float xx = x0 + 4; xx < x1; xx += 7) g.fillRect (xx, top, 1.0f, rowH * kLanes);
+            g.setColour (col::dimInk); g.setFont (mono (10));
+            g.drawText ("silence  crowd " + juce::String (juce::roundToInt (mtx.crowd * 100)) + "%", juce::Rectangle<float> (x0 + 6, top + 2, x1 - x0 - 8, 12),
+                        juce::Justification::centredLeft, false);
+            want (juce::Rectangle<float> (x0, top, x1 - x0, rowH * kLanes), "squeezed  1/" + juce::String (1.0 / k, 2) + " of the cycle");
+        }
         // the repeat table
         const float ty = top + rowH * kLanes + 16;
         g.setFont (mono (10)); g.setColour (col::dimInk);
@@ -189,6 +212,49 @@ private:
             g.setColour (t < 0 ? col::dim : col::ink);
             g.drawText (t < 0 ? "-" : juce::String (t + 1), juce::Rectangle<float> (xs[(size_t) s], ty, xs[(size_t) s + 1] - xs[(size_t) s], 12), juce::Justification::centred, false);
         }
+        // durations: each step's 25..400 %, picked by the n-th nearest aircraft
+        if (P ("durs") > 0.004f)
+        {
+            g.setColour (col::dimInk);
+            g.drawText ("dur %", juce::Rectangle<float> (r.getX(), ty + 14, labelW, 12), juce::Justification::centredLeft, false);
+            for (int s = 0; s < kSteps; ++s)
+            {
+                const int d = mtx.dur[(size_t) s];
+                g.setColour (d == 3 ? col::dim : (d > 3 ? col::ink : col::dimInk));
+                const juce::Rectangle<float> c (xs[(size_t) s], ty + 14, xs[(size_t) s + 1] - xs[(size_t) s], 12);
+                g.drawText (durationName (d), c, juce::Justification::centred, false);
+                if (s < (int) sky->planes.size()) want (c, juce::String (durationName (d)) + " %  " + juce::String (sky->planes[(size_t) s].label()));
+            }
+        }
+    }
+
+    // memory (TATAT's Liv-Mem): the loop, where it is, whose it is
+    void memoryStrip (juce::Graphics& g, juce::Rectangle<float> r)
+    {
+        auto& m = proc.memory;
+        const float amt = P ("memory");
+        const int st = m.state.load(), n = m.notes.load();
+        const int oi = sky->findIcao (m.owner.load());
+        juce::String head = "memory  ";
+        if (amt <= 0.004f) head << "off  recording " << n << " notes";
+        else if (st == 1) head << juce::roundToInt (amt * 100) << "% loop  " << n << " notes" << (oi >= 0 ? "  held for " + juce::String (sky->planes[(size_t) oi].label()) : juce::String());
+        else if (st == 2) head << "renewing: new traffic, recording";
+        else head << "recording the first loop";
+        if (m.renewals.load() > 0) head << "  renewed " << m.renewals.load();
+        g.setColour (amt > 0.004f ? col::ink : col::dimInk); g.setFont (mono (10));
+        g.drawText (scr.get ("mem", head, now), r.removeFromTop (13), juce::Justification::centredLeft, false);
+        const auto bar = r.reduced (0, 3);
+        g.setColour (col::paper); g.fillRect (bar);
+        g.setColour (amt > 0.004f ? col::ink : col::dimInk);
+        for (auto& mk : m.marks)
+        {
+            const float f = mk.load();
+            if (f < 0) break;
+            g.fillRect (bar.getX() + bar.getWidth() * f, bar.getY() + 2, 1.5f, bar.getHeight() - 4);
+        }
+        g.setColour (st == 1 && amt > 0.004f ? col::orange : col::dimInk);
+        g.fillRect (bar.getX() + bar.getWidth() * (float) m.phase.load(), bar.getY() - 1, 2.0f, bar.getHeight() + 2);
+        want (bar, juce::String (m.windowBeats.load() / 4, 0) + " bar loop");
     }
 
     void events (juce::Graphics& g, juce::Rectangle<float> r)

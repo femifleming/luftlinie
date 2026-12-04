@@ -3,6 +3,7 @@
 // scales, the generator's timing, Lotse's chain, and the emitter's note bookkeeping under random abuse.
 #include "flight/Sky.h"
 #include "midi/Lanes.h"
+#include "midi/Memory.h"
 #include <chrono>
 #include <cstdio>
 #include <random>
@@ -480,10 +481,123 @@ static void doppler()
     CHECK (m.dopplerCents (a) < 0, "receding is flat");
 }
 
+
+// the phase tools (K-Devices DRIV / ESQ / MOOR, Mark Fell's Multistability), each read from the sky
+static void phaseTools()
+{
+    RhythmParams R; std::array<float, kSteps> rate; rate.fill (1); std::array<double, kSteps + 1> pos {};
+    CHECK (std::abs (warpPhase (1.0, 0.9, 0.3) - 1.0) < 1e-12 && std::abs (warpPhase (0.0, 0.9, 0.3)) < 1e-12, "warped phase keeps the cycle's ends");
+    // warp 0.6 centred mid-cycle: steps bunch in the middle, spread at the ends, still in order, still one cycle
+    R.pdWarp = 0.6; stepPositions (R, rate, pos, 0.5, 1, nullptr);
+    bool mono = true; for (int i = 0; i < kSteps; ++i) mono &= pos[(size_t) i + 1] > pos[(size_t) i];
+    CHECK (mono && pos[0] == 0 && std::abs (pos[kSteps] - 1) < 1e-12 && (pos[9] - pos[8]) < 0.5 * (pos[1] - pos[0]),
+           "warp rushes at its centre: middle step %.4f, first %.4f", pos[9] - pos[8], pos[1] - pos[0]);
+    // the centre follows the aircraft: centred at the start instead, the first steps are the short ones
+    stepPositions (R, rate, pos, 0.0, 1, nullptr);
+    CHECK ((pos[1] - pos[0]) < 0.5 * (pos[9] - pos[8]), "warp centred on north rushes at the cycle's start");
+    R.pdWarp = -0.6; stepPositions (R, rate, pos, 0.5, 1, nullptr);
+    CHECK ((pos[9] - pos[8]) > 2 * (pos[1] - pos[0]), "negative warp drags at its centre");
+    // squeeze 2 in a full sky: everything in the first half; in an empty sky nothing changes
+    R.pdWarp = 0; R.squeeze = 2; stepPositions (R, rate, pos, 0, 1, nullptr);
+    CHECK (std::abs (pos[kSteps] - 0.5) < 1e-12 && std::abs (pos[8] - 0.25) < 1e-12, "squeeze x2 in a crowded sky: steps end at %.3f", pos[kSteps]);
+    stepPositions (R, rate, pos, 0, 0, nullptr);
+    CHECK (std::abs (pos[kSteps] - 1) < 1e-12, "squeeze does nothing in an empty sky");
+    // durations: one step 400 %, the rest 100 %: four times as long, and the cycle still sums to one (Length Lock)
+    R.squeeze = 1; R.durs = 1; std::array<int, kSteps> d; d.fill (3); d[2] = 6;
+    stepPositions (R, rate, pos, 0, 1, &d);
+    CHECK (std::abs ((pos[3] - pos[2]) / (pos[2] - pos[1]) - 4) < 1e-9 && std::abs (pos[kSteps] - 1) < 1e-12, "durations 400 %% with the length locked");
+    // the sky's side: the same traffic gives the same durations; the warp centre is the nearest aircraft's bearing
+    Sky sk = makeSky (20, 9);
+    SkyMatrix a, b; a.build (sk, 5000, 60000, 1); b.build (sk, 5003, 60000, 1);
+    bool same = true; for (int i = 0; i < kSteps; ++i) same &= a.dur[(size_t) i] == b.dur[(size_t) i];
+    int spread = 0; for (int i = 1; i < kSteps; ++i) spread += a.dur[(size_t) i] != a.dur[0];
+    const double nb = geo::wrap360 (sk.planes.front().at (5000).bearing) / 360.0;
+    CHECK (same && spread > 4 && std::abs (a.warpAt - nb) < 1e-12 && a.crowd > 0 && a.crowd < 1,
+           "durations from the aircraft (%d differ), warp at %.3f, crowd %.2f", spread, a.warpAt, a.crowd);
+    Sky other = sk; std::swap (other.planes[0], other.planes[5]);
+    SkyMatrix c; c.build (other, 5000, 60000, 1);
+    CHECK (c.dur[0] == a.dur[5] && c.dur[5] == a.dur[0], "a step's duration belongs to its aircraft");
+    // the lanes engine with all three: in time, balanced, nothing hangs; squeezed, the end of each cycle is silent
+    GenParams G; G.mode = kGLanes; auto& RR = G.rhythm;
+    RR.mode.fill (kLmOff); RR.mode[0] = kLmGrid; RR.len[0] = 1; RR.events = 0;
+    RR.pdWarp = 0.7; RR.durs = 1; RR.squeeze = 4;
+    MapParams M; int bad = 0, hang = 0;
+    const auto ons = runLanes (sk, G, M, 3000, bad, hang);
+    SkyMatrix m; m.build (sk, 5000, 60000, 1);
+    stepPositions (RR, m, pos);
+    const double cyc = 4 * 24000.0;   // 16 steps of a sixteenth at 120 bpm
+    int late = 0; for (auto t : ons) late += std::fmod ((double) t, cyc) > pos[kSteps] * cyc + 2400;   // planes move: a little slack
+    CHECK (ons.size() == 128 && bad == 0 && hang == 0 && late == 0 && pos[kSteps] < 0.9,
+           "phase tools in the lanes: %d notes, %d after the squeezed end %.2f, bad %d hanging %d", (int) ons.size(), late, pos[kSteps], bad, hang);
+    G.rhythm.mode.fill (kLmProb); G.rhythm.events = 1; G.rhythm.pdWarp = -0.9; G.rhythm.squeeze = 2.5;
+    runLanes (sk, G, M, 3000, bad, hang, true);
+    CHECK (bad == 0 && hang == 0, "phase tools, every lane, host looping: balanced");
+}
+
+// memory (TATAT's Liv-Mem): one note per beat, a different note every beat for 32 beats, 1-bar loop
+struct MemRun { std::vector<std::pair<double, int>> out; int bad = 0, hang = 0, renewals = 0; };
+template <typename Amt, typename Key>
+static MemRun runMemory (int blocks, Amt amount, Key key)
+{
+    Memory mem; mem.reset(); EventQueue q; Emitter em; Balance bal; MemRun r;
+    const double bpb = 256 / 48000.0 * 2.0;
+    for (int b = 0; b < blocks; ++b)
+    {
+        Clock c; c.s0 = (int64_t) b * 256; c.n = 256; c.sr = 48000; c.bpm = 120; c.beat0 = b * bpb;
+        const double b0 = c.beat0, b1 = c.beatAt (c.s0 + 256);
+        for (int64_t k = (int64_t) std::ceil (b0 - 1e-9); (double) k < b1; ++k)
+        {
+            const uint8_t note = (uint8_t) (40 + (k % 32));
+            q.push ({ c.sampleAtBeat ((double) k), 0x90, note, 100 });
+            q.push ({ c.sampleAtBeat ((double) k + 0.25), 0x80, note, 0 });
+        }
+        const double a = amount (b);
+        const uint32_t ky = key (b);
+        mem.begin (b0, b1, a, 1, true, ky, [&] (double x) { return c.sampleAtBeat (x); }, q);
+        q.popUntil (c.s0 + 256, [&] (const Ev& e) {
+            if (! mem.pass (e, c.beatAt (e.t), a, ky)) return;
+            if ((e.status & 0xF0) == 0x90 && e.d2 > 0) r.out.push_back ({ c.beatAt (e.t), e.d1 });
+            em.emit (e, 0, bal);
+        });
+    }
+    q.popUntil (INT64_MAX, [&] (const Ev& e) { em.emit (e, 0, bal); });
+    r.bad = bal.bad; r.hang = bal.hanging(); r.renewals = mem.renewals.load();
+    return r;
+}
+static void memory()
+{
+    const int W = 375;   // blocks per bar (4 beats at 120 bpm, 256-sample blocks at 48 kHz)
+    // memory 0: everything live
+    { auto r = runMemory (6 * W, [] (int) { return 0.0; }, [] (int) { return 1u; });
+      CHECK (r.out.size() == 24 && r.bad == 0 && r.hang == 0, "memory 0 lets everything through (%d)", (int) r.out.size()); }
+    // record bars 0-2, then 100 %: bar 2's notes (48..51) loop exactly, no live notes, balanced
+    auto notesIn = [] (const MemRun& r, int bar) { std::vector<int> v; for (auto& o : r.out) if (o.first >= bar * 4 - 1e-6 && o.first < bar * 4 + 4 - 1e-6) v.push_back (o.second); return v; };
+    {
+        auto r = runMemory (8 * W, [&] (int b) { return b < 3 * W ? 0.0 : 1.0; }, [] (int) { return 1u; });
+        const std::vector<int> want { 48, 49, 50, 51 };
+        bool loops = true; for (int bar = 3; bar < 8; ++bar) loops &= notesIn (r, bar) == want;
+        bool onBeat = true; for (auto& o : r.out) onBeat &= std::abs (o.first - std::round (o.first)) < 1e-3;
+        CHECK (loops && onBeat && r.bad == 0 && r.hang == 0, "memory 100 %% loops the last whole bar (bar 5: %d notes, first %d)",
+               (int) notesIn (r, 5).size(), notesIn (r, 5).empty() ? -1 : notesIn (r, 5)[0]);
+    }
+    // the sky renews it: a new nearest aircraft in bar 6 -> bar 7 (68..71) is recorded live, then loops from bar 8
+    {
+        auto r = runMemory (11 * W, [&] (int b) { return b < 3 * W ? 0.0 : 1.0; }, [&] (int b) { return b < 6 * W + 10 ? 1u : 2u; });
+        const std::vector<int> old { 48, 49, 50, 51 }, fresh { 68, 69, 70, 71 };
+        CHECK (r.renewals == 1 && notesIn (r, 5) == old && notesIn (r, 7) == fresh && notesIn (r, 8) == fresh && notesIn (r, 10) == fresh
+               && r.bad == 0 && r.hang == 0, "memory renews when the nearest aircraft changes (%d renewals)", r.renewals);
+    }
+    // half and half, for a while: live and loop mixed, nothing hangs
+    {
+        auto r = runMemory (20 * W, [&] (int b) { return b < 2 * W ? 0.0 : 0.5; }, [&] (int b) { return 1u + (uint32_t) (b / (5 * W)); });
+        int live = 0, loop = 0; for (auto& o : r.out) if (o.first >= 8) (o.second >= 44 && o.second <= 47 ? loop : live) += 1;
+        CHECK (live > 5 && r.bad == 0 && r.hang == 0, "memory 50 %%: %d live, %d from loops, balanced", live, loop);
+    }
+}
 int main()
 {
     const auto t0 = std::chrono::steady_clock::now();
-    geodesy(); kalman(); phases(); learning(); scales(); generator(); lotse(); emitter(); lanes(); rhythm(); doppler();
+    geodesy(); kalman(); phases(); learning(); scales(); generator(); lotse(); emitter(); lanes(); rhythm(); phaseTools(); memory(); doppler();
     const double s = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
     std::printf ("CoreCheck: %d checks, %d failed (%.1f s)\n", checks, fails, s);
     return fails ? 1 : 0;

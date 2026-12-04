@@ -18,6 +18,17 @@
 //     from the 16 nearest aircraft's squawk codes); Div / Div^ = steps per beat; Stumble = random ms per step.
 //   * a per-step rate table (Lazar): step durations follow the distances of the 16 nearest aircraft, so near traffic
 //     plays tight and far traffic loose, always summing to the cycle so it stays in time with the host.
+// K-Devices' OOG series (ESQ, MOOR, Twistor) and DRIV, which drive a sequence with a phase ramp and distort that phase
+// the way a synth distorts an oscillator's; heard together with Mark Fell's Multistability (2010), whose pulses surge
+// and slacken inside the bar (1-A, 2-B), cram into bursts and gaps (6-B) and loop uneven step lengths (3, 6-A):
+//   * warp (DRIV's phase distortion): the playhead runs fast at one point of the cycle and slow opposite it, so the
+//     steps bunch there; the point is the nearest aircraft's bearing (north = the cycle's start), so the surge moves
+//     around the bar as it flies. Negative warp slows down at that point instead.
+//   * squeeze (ESQ's Compress: phase x k, clipped at 1): all 16 steps in the first 1/k of the cycle, then silence;
+//     k goes as far as the knob in a crowded sky (aircraft within 20 km), and stays near 1 in an empty one.
+//   * durations (MOOR's and Twistor's per-step durations of 25..400 %, with Length Lock so they always sum to the
+//     cycle): each step's duration is picked by the identity of the n-th nearest aircraft, so the uneven cycle repeats
+//     while the same aircraft are nearest and changes when the traffic does.
 // Kindohm (Mike Hodnick, TidalCycles): euclid lanes (k hits over n, k from the aircraft in that band),
 // every N cycles: rev / fast 2 / iter 4 / shuffle, degradeBy, and off (a shifted, transposed copy).
 #pragma once
@@ -93,7 +104,14 @@ struct RhythmParams
     double bounce = 0.9;       // the bouncing ball's ratio
     bool drums = true;         // lanes play GM drums on channel 10 (else each lane plays its aircraft's mapped note)
     double density = 1;        // scales the sky's probabilities
+    double pdWarp = 0;         // -0.9..0.9: phase distortion, centred on the nearest aircraft's bearing (K-Devices DRIV)
+    double squeeze = 1;        // 1..4: the steps crammed into the first 1/k of the cycle, k scaled by the crowd (ESQ)
+    double durs = 0;           // 0..1: per-step durations 25..400 % from the nearest aircraft's identities (MOOR)
 };
+
+// MOOR / Twistor duration values, as a fraction of a step
+inline double durationOf (int i) { static const double d[] = { 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0 }; return d[std::clamp (i, 0, 6)]; }
+inline const char* durationName (int i) { static const char* n[] = { "25", "50", "75", "100", "150", "200", "400" }; return n[std::clamp (i, 0, 6)]; }
 
 // the sky as a probability matrix: [lane = altitude band][step = bearing sector]; plus which aircraft is in each cell
 struct SkyMatrix
@@ -103,6 +121,9 @@ struct SkyMatrix
     std::array<int, kLanes> count {};                         // aircraft per band
     std::array<int, kSteps> table {};                         // the repeat table: lane per step, -1 = rest
     std::array<float, kSteps> rate {};                        // Lazar: relative step weights from distances
+    std::array<int, kSteps> dur {};                           // MOOR: duration index per step (durationOf), 3 = 100 %
+    double warpAt = 0;                                        // the nearest aircraft's bearing, 0..1 of the cycle
+    double crowd = 0;                                         // 0..1: aircraft within 20 km (1 - e^(-n/6))
 
     void build (const Sky& sky, double t, double radiusM, double density)
     {
@@ -135,7 +156,13 @@ struct SkyMatrix
                 rate[(size_t) s] = (float) std::clamp (0.35 + 1.3 * p.at (t).dist / std::max (1.0, radiusM), 0.35, 1.65);
             }
             else { table[(size_t) s] = -1; rate[(size_t) s] = 1; }
+            // the n-th nearest aircraft's identity picks the n-th step's duration (fixed for as long as it is n-th)
+            dur[(size_t) s] = s < (int) sky.planes.size() ? (int) (rhash (sky.planes[(size_t) s].icao, 0xD0u) * 7.0) : 3;
         }
+        int near = 0;
+        for (const auto& p : sky.planes) near += p.at (t).dist < 20000;
+        crowd = 1.0 - std::exp (-near / 6.0);
+        warpAt = sky.planes.empty() ? 0.0 : geo::wrap360 (sky.planes.front().at (t).bearing) / 360.0;
     }
 };
 
@@ -212,22 +239,55 @@ inline int expandEvent (int type, double stepS, double beatS, double sr, double 
     return n;
 }
 
-// the cycle's step positions (0..1 of the cycle) from swing, spiral and the sky's rate table
-inline void stepPositions (const RhythmParams& r, const std::array<float, kSteps>& rate, std::array<double, kSteps + 1>& pos)
+// the playhead's phase under warp w centred at c: phi(0) = 0, phi(1) = 1, phi' = 1 + w cos 2pi(t - c), so for |w| < 1
+// it only ever moves forward, fastest at c (w > 0) or slowest there (w < 0)
+inline double warpPhase (double t, double w, double c)
+{
+    constexpr double tau = 6.283185307179586;
+    return t + w * (std::sin (tau * (t - c)) + std::sin (tau * c)) / tau;
+}
+// the time at which the warped playhead reaches phase p (bisection: phi is monotone)
+inline double warpTime (double p, double w, double c)
+{
+    double lo = 0, hi = 1;
+    for (int i = 0; i < 40; ++i) { const double m = 0.5 * (lo + hi); (warpPhase (m, w, c) < p ? lo : hi) = m; }
+    return 0.5 * (lo + hi);
+}
+
+// the cycle's step positions (0..1 of the cycle) from swing, spiral, the sky's rate table and durations, then the
+// phase: squeezed into the first 1/k of the cycle, then warped. pos[kSteps] is where the last step ends (1 unless
+// squeezed: the rest of the cycle is silence)
+inline void stepPositions (const RhythmParams& r, const std::array<float, kSteps>& rate, std::array<double, kSteps + 1>& pos,
+                           double warpAt = 0, double crowd = 1, const std::array<int, kSteps>* dur = nullptr)
 {
     std::array<double, kSteps> w {};
     double sum = 0;
+    const double da = std::clamp (r.durs, 0.0, 1.0);
     for (int i = 0; i < kSteps; ++i)
     {
         double x = std::pow (4.0, -std::clamp (r.spiral, -1.0, 1.0) * i / (kSteps - 1.0));
         const double sw = std::clamp (r.swing, 0.0, 0.9) * 0.5;
         x *= (i % 2 == 0) ? 1.0 + sw : 1.0 - sw;
         x *= 1.0 + std::clamp (r.microRate, 0.0, 1.0) * ((double) rate[(size_t) i] - 1.0);
+        if (dur != nullptr && da > 0) x *= std::pow (durationOf ((*dur)[(size_t) i]), da);   // Length Lock: normalised below
         w[(size_t) i] = std::max (0.02, x); sum += w[(size_t) i];
     }
     pos[0] = 0;
     for (int i = 0; i < kSteps; ++i) pos[(size_t) i + 1] = pos[(size_t) i] + w[(size_t) i] / sum;
     pos[kSteps] = 1.0;
+    // ESQ's Compress: the phase runs k times as fast and stops at the end
+    const double k = 1.0 + (std::clamp (r.squeeze, 1.0, 4.0) - 1.0) * std::clamp (crowd, 0.0, 1.0);
+    const double wp = std::clamp (r.pdWarp, -0.9, 0.9);
+    for (int i = 0; i <= kSteps; ++i)
+    {
+        double t = pos[(size_t) i];
+        if (wp != 0 && i > 0 && i < kSteps) t = warpTime (t, wp, warpAt);
+        pos[(size_t) i] = t / k;
+    }
+}
+inline void stepPositions (const RhythmParams& r, const SkyMatrix& m, std::array<double, kSteps + 1>& pos)
+{
+    stepPositions (r, m.rate, pos, m.warpAt, m.crowd, &m.dur);
 }
 
 // which pattern step plays at absolute step `counter` in cycle `cycle` (restart + every-N transforms)
