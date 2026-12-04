@@ -97,6 +97,21 @@ Across all lanes:
   Wrap 5.
 * *Rate from distance* is Lázár's per-step rate table: each step lasts according to the distance of one of the 16
   nearest aircraft, so near traffic plays tight and far traffic loose. The cycle as a whole still fits the bar.
+* **The phase.** Three controls bend the cycle's time the way K-Devices' sequencers (DRIV, ESQ, MOOR) drive a pattern
+  with a phase ramp and distort it like an oscillator's phase. Mark Fell's *Multistability* (2010) does all three by
+  ear: pulses that surge and slacken inside the bar, bursts followed by gaps, and loops of uneven step lengths. Each
+  control here takes its shape from the sky:
+  * *Warp to nearest* is phase distortion. The playhead runs fast at one point of the cycle and slow opposite it, so
+    the steps bunch there. That point is the nearest aircraft's bearing, with north at the cycle's start, so the surge
+    travels round the bar as the aircraft flies round you. Negative values slow the playhead down at that point instead.
+    The lanes page marks the point with a dotted orange line, tagged *rush* or *drag* and the aircraft's callsign.
+  * *Squeeze by crowd* is ESQ's Compress: the phase runs k times as fast and stops at the end, so all 16 steps play in
+    the first 1/k of the cycle and the rest is silence. In a crowded sky (aircraft within 20 km) k goes as far as the
+    control; in an empty sky it stays near 1. The page hatches the silence and shows the crowd.
+  * *Durations by aircraft* is MOOR's and Twistor's step durations with Length Lock. Each step lasts ¼, ½, ¾, 1, 1½, 2
+    or 4 steps, and the lengths are scaled so the cycle still fits the bar. Which length a step gets depends on which
+    aircraft is n-th nearest, so the uneven cycle repeats for as long as the same aircraft are nearest and changes when
+    the traffic does. The *dur × step* row under the table shows them; hover a value for its aircraft.
 * *Restart every* N steps sends the pattern back to the step the nearest aircraft points at. This is Mesker's pattern
   restarting, after Booth's account of one sequencer re-triggering another.
 * *Every* N cycles, *Every does* reverses the cycle, plays it twice as fast, rotates it a quarter further each time, or
@@ -164,6 +179,24 @@ beam, the highest, the most anomalous, or the one you picked on the radar or the
 
 *Input plays* passes your notes through as well.
 
+## Memory (both)
+
+*Memory* is K-Devices TATAT's Liv-Mem, on whatever Luftlinie or Lotse sends out. Notes are recorded into a loop of
+*Memory length* (1, 2, 4 or 8 bars).
+
+* At 0 % it keeps recording, so the loop always holds the last whole window.
+* Above 0 % the loop locks. Each recorded note then plays from the loop with that chance, and each live note gets
+  through with the remaining chance.
+* At 100 % only the loop plays, frozen.
+
+The sky decides when a memory is over. With *Renew with traffic* on, the loop belongs to the aircraft that was nearest
+when it was recorded (in Lotse, the focus aircraft). When another aircraft takes its place, the loop lets go: the live
+notes play while the next whole window is recorded, then that window becomes the new loop. A window with no notes in it
+never replaces a loop.
+
+The memory strip on the lanes page shows the loop's notes, where the playhead is in it, which aircraft it is held for,
+and how many times it has been renewed.
+
 ## The pages
 
 1 **radar** — the coast and runways, range rings, the beam, aircraft with leader lines and data tags; drag to pan, wheel
@@ -172,9 +205,9 @@ pick. 3 **flight** — the picked aircraft in full: operator, route, type and ev
 the notes sounding, as a tuner shows them, with their Doppler shift. 5 **flows** — the learned flows, the traffic scale on
 the circle of fifths, the sequence model and the learned phase model. 6 **glyphs** — the traffic as type. 7 **type** —
 the picked aircraft and the phases set large. 8 **lanes** — Luftlinie: the sky as the lanes' probability grid, with
-columns as wide as swing, spiral and rate make them, plus the playhead, each hit with its event type, and the repeat
-table. Lotse: the chain's rhythm settings. Both: the nine event types as the focus aircraft weights them, each drawn as
-its hits. 9 **midi** — every setting. Arrow keys or 1–9 move between pages.
+columns as wide as swing, spiral, rate, durations, squeeze and warp make them, plus the playhead, each hit with its
+event type, the warp point, the squeezed silence, the repeat table and the durations. Lotse: the chain's rhythm
+settings. Both: the nine event types as the focus aircraft weights them, each drawn as its hits, and the memory strip. 9 **midi** — every setting. Arrow keys or 1–9 move between pages.
 
 ## Building
 
@@ -200,7 +233,8 @@ them; Luftlinie is an independent project, not made or endorsed by peregrinstudi
 
 The lanes mode draws on A. N. Mesker's MA thesis on Autechre (Macquarie University, 2007), on the published ways of
 working of Autechre, Mark Fell, Gábor Lázár and Kindohm (Mike Hodnick) with TidalCycles, and on Farkmell, a Max for Live
-sequencer by this project's author. None of them made or endorsed Luftlinie.
+sequencer by this project's author. Warp, squeeze, durations and memory follow the manuals of K-Devices' DRIV, OOG series
+(ESQ, MOOR, Twistor) and TATAT, as heard in Mark Fell's *Multistability*. None of them made or endorsed Luftlinie.
 
 ## Licences
 
