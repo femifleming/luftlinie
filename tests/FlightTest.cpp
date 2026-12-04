@@ -337,6 +337,8 @@ static int render (const juce::String& out, double seconds, const juce::StringAr
     if (! w) return 1;
     w->writeFromAudioSampleBuffer (all, 0, (int) (seconds * 48000));
     std::printf ("rendered %s (%.1f s, peak %.3f)\n", out.toRawUTF8(), seconds, all.getMagnitude (0, all.getNumSamples()));
+    if (p->apvts.getRawParameterValue ("memory")->load() > 0)
+        std::printf ("  memory: %d notes in the loop, state %d, renewed %d times\n", p->memory.notes.load(), p->memory.state.load(), p->memory.renewals.load());
     return 0;
 }
 
