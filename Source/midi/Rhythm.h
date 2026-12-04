@@ -111,7 +111,7 @@ struct RhythmParams
 
 // MOOR / Twistor duration values, as a fraction of a step
 inline double durationOf (int i) { static const double d[] = { 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0 }; return d[std::clamp (i, 0, 6)]; }
-inline const char* durationName (int i) { static const char* n[] = { "25", "50", "75", "100", "150", "200", "400" }; return n[std::clamp (i, 0, 6)]; }
+inline const char* durationName (int i) { static const char* n[] = { "\u00bc", "\u00bd", "\u00be", "1", "1\u00bd", "2", "4" }; return n[std::clamp (i, 0, 6)]; }
 
 // the sky as a probability matrix: [lane = altitude band][step = bearing sector]; plus which aircraft is in each cell
 struct SkyMatrix

@@ -127,7 +127,8 @@ private:
             heldFor = key;
             owner.store (key);
             notes.store (nBuf);
-            for (size_t i = 0; i < marks.size(); ++i) marks[i].store (i < (size_t) nBuf ? (float) (buf[i].on / len) : -1.0f);
+            const size_t nm = std::min (marks.size(), (size_t) nBuf);   // spread over the whole loop when it holds more
+            for (size_t i = 0; i < marks.size(); ++i) marks[i].store (i < nm ? (float) (buf[i * (size_t) nBuf / nm].on / len) : -1.0f);
         }
         nRec = 0; open.fill (-1);
         recWin = w;

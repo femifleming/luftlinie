@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(Luftlinie VERSION 1.3.0 LANGUAGES C CXX)
+project(Luftlinie VERSION 1.3.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -53,7 +53,7 @@ else()
 endif()
 
 juce_add_plugin(Luftlinie
-    VERSION 1.3.0
+    VERSION 1.3.1
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.luftlinie"
     PLUGIN_MANUFACTURER_CODE Lftl
@@ -80,7 +80,7 @@ target_link_libraries(Luftlinie PRIVATE LuftlinieData juce::juce_audio_utils juc
 
 # Lotse: the MIDI processor (transforms incoming notes with the sky)
 juce_add_plugin(Lotse
-    VERSION 1.3.0
+    VERSION 1.3.1
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.lotse"
     PLUGIN_MANUFACTURER_CODE Lftl

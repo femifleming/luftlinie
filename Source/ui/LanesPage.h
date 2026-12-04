@@ -105,7 +105,7 @@ private:
         stepPositions (R, mtx, pos);
         const float labelW = std::min (250.0f, r.getWidth() * 0.24f);
         const float gx = r.getX() + labelW, gw = r.getWidth() - labelW;
-        const float rowH = (r.getHeight() - 54) / kLanes;
+        const float rowH = (r.getHeight() - 70) / kLanes;
         const float fT = juce::jlimit (10.0f, 15.0f, rowH * 0.34f);
         // column edges from the cycle's step positions
         std::array<float, kSteps + 1> xs {};
@@ -216,14 +216,14 @@ private:
         if (P ("durs") > 0.004f)
         {
             g.setColour (col::dimInk);
-            g.drawText ("dur %", juce::Rectangle<float> (r.getX(), ty + 14, labelW, 12), juce::Justification::centredLeft, false);
+            g.drawText ("dur x step", juce::Rectangle<float> (r.getX(), ty + 14, labelW, 12), juce::Justification::centredLeft, false);
             for (int s = 0; s < kSteps; ++s)
             {
                 const int d = mtx.dur[(size_t) s];
                 g.setColour (d == 3 ? col::dim : (d > 3 ? col::ink : col::dimInk));
                 const juce::Rectangle<float> c (xs[(size_t) s], ty + 14, xs[(size_t) s + 1] - xs[(size_t) s], 12);
-                g.drawText (durationName (d), c, juce::Justification::centred, false);
-                if (s < (int) sky->planes.size()) want (c, juce::String (durationName (d)) + " %  " + juce::String (sky->planes[(size_t) s].label()));
+                g.drawText (juce::CharPointer_UTF8 (durationName (d)), c, juce::Justification::centred, false);
+                if (s < (int) sky->planes.size()) want (c, juce::String (juce::roundToInt (durationOf (d) * 100)) + " %  " + juce::String (sky->planes[(size_t) s].label()));
             }
         }
     }

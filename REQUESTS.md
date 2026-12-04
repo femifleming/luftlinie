@@ -43,3 +43,4 @@ What was asked for, in the words it was typed.
 
 - Lanes: **Warp to nearest** (DRIV's phase distortion, centred on the nearest aircraft's bearing), **Squeeze by crowd** (ESQ's Compress, as far as the knob in a crowded sky), **Durations by aircraft** (MOOR / Twistor durations 25-400 % with Length Lock, picked by the nearest aircraft's identities).
 - Both plug-ins: **Memory** (TATAT's Liv-Mem), a 1-8 bar loop of what went out, renewed when a new aircraft becomes the nearest (Lotse: the focus aircraft).
+- 1.3.1: the lanes page's durations row no longer runs into the memory strip; durations read as step multiples; the memory strip spreads its marks over the whole loop. (1.3.0 was tagged but never built.)
