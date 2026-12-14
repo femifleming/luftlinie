@@ -2,7 +2,7 @@
 """Builds docs/manual/Luftlinie-Manual.pdf (and manual.html) from the README, in the Luftlinie look.
 
 The README is the manual's text: each "## " section becomes a chapter, and the pictures in img/ (the editor's own
-screenshots, from LuftlinieTest / LotseTest --shots with LL_SHOT_SCALE=2) go where FIGURES says. Needs only Python and
+screenshots, from LuftlinieTest / LuftlineMIDITest / LotseTest --shots with LL_SHOT_SCALE=2) go where FIGURES says. Needs only Python and
 Google Chrome:  python3 docs/manual/make.py"""
 import html, os, re, subprocess
 
@@ -300,7 +300,7 @@ def build():
             h += '<div class="gallery">' + ''.join(gallery[title.strip()]) + '</div>'
         body.append('<h1 class="chapter"><span class="n">%02d</span>%s</h1>%s' % (len(chapters), inline(title.strip()), h))
     toc = '<div class="toc"><ol>' + ''.join('<li><span>%02d</span>%s</li>' % (i + 1, inline(c)) for i, c in enumerate(chapters)) + '</ol></div>'
-    cover = ('<div class="cover"><h1>Luftlinie<br>+ Lotse<span></span></h1>%s%s'
+    cover = ('<div class="cover"><h1>Luftlinie<br>+ Luftline MIDI<br>+ Lotse<span></span></h1>%s%s'
              '<p class="v"><b>v%s</b>&nbsp; manual &nbsp;·&nbsp; github.com/femifleming/luftlinie &nbsp;·&nbsp; VST3 · AU · LV2 · apps for macOS, Windows, Linux</p></div>'
              % (md(intro), toc, version()))
     page = ('<!doctype html><html><head><meta charset="utf-8"><title>Luftlinie + Lotse — manual</title>'
