@@ -1,12 +1,13 @@
 # Luftlinie + Lotse
 
 Live air traffic as MIDI. **Luftlinie** is a MIDI instrument: it listens to the aircraft around a place, tracks and
-learns them, and plays them (MIDI out only — no audio of its own; point it at any synth). **Lotse** — German
-for the pilot who guides ships into harbour — is a MIDI processor: the notes you play go through the sky on their way
-out, transposed, harmonised, ratcheted, echoed and bent by the aircraft it is following.
+learns them, and plays them — through its own small *Contrail* voice (MIDI out regardless), so it sounds on its own in
+a DAW. **Luftline MIDI** is the same instrument without the voice: pure MIDI out only, for pointing at any synth you
+like. **Lotse** — German for the pilot who guides ships into harbour — is a MIDI processor: the notes you play go
+through the sky on their way out, transposed, harmonised, ratcheted, echoed and bent by the aircraft it is following.
 
-Both run as VST3 (macOS, Windows, Linux), Audio Unit (macOS), LV2 (Linux) and as stand-alone apps (with a virtual MIDI
-output port on macOS and Linux, so any DAW or synth can listen to them).
+All three run as VST3 (macOS, Windows, Linux), Audio Unit (macOS), LV2 (Linux) and as stand-alone apps (with a virtual
+MIDI output port on macOS and Linux, so any DAW or synth can listen to them).
 
 ## The sky
 
@@ -207,13 +208,13 @@ settings. Both: the nine event types as the focus aircraft weights them, each dr
 
 ```
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release        # -DJUCE_DIR=/path/to/JUCE, otherwise JUCE 9.0.5 is fetched
-cmake --build build --target Luftlinie_All Lotse_All
+cmake --build build --target Luftlinie_All LuftlineMIDI_All Lotse_All
 ```
 
 Linux needs the usual JUCE packages plus `libcurl4-openssl-dev` (see `.github/workflows/build.yml`).
 
 **Tests.** `CoreCheck` (geodesy, the filters, the phase model, the learners, every mode and chain setting for hanging
-notes and timing), `LuftlinieTest` / `LotseTest` (parsers on recorded responses, prediction accuracy on recorded London
+notes and timing), `LuftlinieTest` / `LuftlineMIDITest` / `LotseTest` (parsers on recorded responses, prediction accuracy on recorded London
 traffic, the simulator, the processor end to end, state, the editor; `--shots <dir>` saves every page, `--live` uses the
 real network), `HostCheck <plug-in>…` (loads the built VST3/AU as a host does and plays it for a minute).
 
