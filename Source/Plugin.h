@@ -6,7 +6,6 @@
 #include "flight/Engine.h"
 #include "midi/Lanes.h"
 #include "midi/Memory.h"
-#include "synth/Contrail.h"
 
 #ifndef LL_LOTSE
  #define LL_LOTSE 0
@@ -53,8 +52,7 @@ public:
     std::atomic<uint32_t> picked { 0 };          // aircraft chosen on screen (Lotse focus "picked", highlight)
     std::atomic<double> bpmNow { 120 }, beatNow { 0 };
     std::atomic<bool> playingNow { false };
-    std::atomic<int> notesOut { 0 }, eventsOut { 0 }, soundingNow { 0 }, voicesNow { 0 };
-    std::atomic<float> peakL { 0 }, peakR { 0 };
+    std::atomic<int> notesOut { 0 }, eventsOut { 0 }, soundingNow { 0 };
     std::atomic<int> lastInNote { -1 };
 
     EngineSettings engineSettings() const { return engine.settings(); }
@@ -76,7 +74,6 @@ private:
     bool wasPlaying = false;
     EventQueue queue;
     Emitter emitter;
-    Contrail synth;
     std::vector<InEv> inBuf;
     std::unique_ptr<juce::MidiOutput> virtualOut;
     juce::String midiPortName;

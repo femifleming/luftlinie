@@ -177,7 +177,7 @@ static void processing()
             setParam (*p, "sweep", 1);   // fast sweep: many crossings in the test window
             setParam (*p, "sync", 2); setParam (*p, "bpm", 150);
             MidiCheck mc;
-            float peak = 0; bool finite = true;
+            int notesOut = 0;
             juce::Random rng (mode * 10 + variant);
             std::array<bool, 128> held {};
             for (int b = 0; b < 1200; ++b)   // ~13 s
@@ -191,8 +191,7 @@ static void processing()
                 buf.clear();
                 p->processBlock (buf, m);
                 mc.feed (m);
-                for (int c = 0; c < buf.getNumChannels(); ++c)
-                    for (int i = 0; i < 512; ++i) { const float v = buf.getSample (c, i); finite &= std::isfinite (v); peak = std::max (peak, std::abs (v)); }
+                for (const auto sm : m) if (sm.getMessage().isNoteOn()) ++notesOut;
             }
             // release, then bypass flushes everything
             juce::MidiBuffer m;
@@ -202,10 +201,8 @@ static void processing()
             p->processBlockBypassed (buf, e2); mc.feed (e2);
             CHECK (mc.ons > 0, "mode %d variant %d made no notes", mode, variant);
             CHECK (mc.bad == 0 && mc.hanging() == 0, "mode %d variant %d: bad %d hanging %d", mode, variant, mc.bad, mc.hanging());
-            CHECK (finite && peak <= 1.0f, "audio finite and under 0 dBFS (peak %.3f)", peak);
+            CHECK (notesOut >= mc.ons / 2 && notesOut <= mc.ons * 4 + 64, "mode %d variant %d: %d note-ons out vs %d in", mode, variant, notesOut, mc.ons);
             if (mode == 0 && variant == 0) CHECK (Processor::isLotse || mc.ccs > 0, "CC lanes sent %d", mc.ccs);
-            if (! Processor::isLotse && mode == kGLanes && variant != 1)   // the FM drums (channel 10) sound
-                CHECK (peak > 0.02f, "lanes variant %d: drums peak %.3f", variant, peak);
         }
     // state round trip (parameters + engine settings)
     setParam (*p, "scale", 3); setParam (*p, "root", 7);
@@ -315,12 +312,13 @@ static int render (const juce::String& out, double seconds, const juce::StringAr
     juce::AudioBuffer<float> all (2, (int) (seconds * 48000) + 512), buf (2, 512);
     all.clear();
     const double wall0 = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-    int done = 0, nextIngest = 48000;
+    int done = 0, nextIngest = 48000, midiNotes = 0;
     while (done < (int) (seconds * 48000))
     {
         juce::MidiBuffer m;
         buf.clear();
         p->processBlock (buf, m);
+        for (const auto sm : m) if (sm.getMessage().isNoteOn()) ++midiNotes;
         for (int c = 0; c < 2; ++c) all.copyFrom (c, done, buf, c, 0, 512);
         done += 512;
         if (done >= nextIngest)
@@ -336,7 +334,7 @@ static int render (const juce::String& out, double seconds, const juce::StringAr
     auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (48000).withNumChannels (2).withBitsPerSample (24));
     if (! w) return 1;
     w->writeFromAudioSampleBuffer (all, 0, (int) (seconds * 48000));
-    std::printf ("rendered %s (%.1f s, peak %.3f)\n", out.toRawUTF8(), seconds, all.getMagnitude (0, all.getNumSamples()));
+    std::printf ("rendered %s (%.1f s, peak %.3f, midi notes %d)\n", out.toRawUTF8(), seconds, all.getMagnitude (0, all.getNumSamples()), midiNotes);
     if (p->apvts.getRawParameterValue ("memory")->load() > 0)
         std::printf ("  memory: %d notes in the loop, state %d, renewed %d times\n", p->memory.notes.load(), p->memory.state.load(), p->memory.renewals.load());
     return 0;

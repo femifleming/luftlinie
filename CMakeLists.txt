@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(Luftlinie VERSION 1.3.1 LANGUAGES C CXX)
+project(Luftlinie VERSION 1.4.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -44,7 +44,7 @@ endif()
 
 set(LL_SOURCES Source/Plugin.cpp Source/Editor.cpp Source/flight/Engine.cpp Source/flight/Geography.cpp)
 
-# Luftlinie: the MIDI instrument (generates notes from the sky, with its own voice)
+# Luftlinie: the MIDI instrument (generates notes from the sky; pure MIDI out — no audio path of its own)
 # Link-time optimisation, except on Linux, where GCC's LTO link of the big plug-ins runs CI runners out of memory
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(LL_LTO "")
@@ -53,7 +53,7 @@ else()
 endif()
 
 juce_add_plugin(Luftlinie
-    VERSION 1.3.1
+    VERSION 1.4.0
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.luftlinie"
     PLUGIN_MANUFACTURER_CODE Lftl
@@ -69,7 +69,7 @@ juce_add_plugin(Luftlinie
     NEEDS_MIDI_OUTPUT TRUE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    AU_MAIN_TYPE kAudioUnitType_MusicDevice
+    AU_MAIN_TYPE kAudioUnitType_Generator
     VST3_CATEGORIES Instrument Generator
     COPY_PLUGIN_AFTER_BUILD ${LL_COPY_AFTER_BUILD})
 target_sources(Luftlinie PRIVATE ${LL_SOURCES})
@@ -80,7 +80,7 @@ target_link_libraries(Luftlinie PRIVATE LuftlinieData juce::juce_audio_utils juc
 
 # Lotse: the MIDI processor (transforms incoming notes with the sky)
 juce_add_plugin(Lotse
-    VERSION 1.3.1
+    VERSION 1.4.0
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.lotse"
     PLUGIN_MANUFACTURER_CODE Lftl
@@ -134,7 +134,7 @@ foreach(t Luftlinie Lotse)
         JucePlugin_Name="${t}" JucePlugin_Build_Standalone=1 JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1
         JucePlugin_ProducesMidiOutput=1 JucePlugin_IsMidiEffect=${lotse} JucePlugin_ManufacturerCode=0x4c66746c
         JucePlugin_PluginCode=${code} JucePlugin_VersionString="1.0.0" JucePlugin_Manufacturer="Luftlinie"
-        JucePlugin_Desc="${t}" JucePlugin_VersionCode=0x10000 JucePlugin_MaxNumInputChannels=0 JucePlugin_MaxNumOutputChannels=2)
+        JucePlugin_Desc="${t}" JucePlugin_VersionCode=0x10000 JucePlugin_MaxNumInputChannels=0 JucePlugin_MaxNumOutputChannels=0)
     target_link_libraries(${t}Test PRIVATE LuftlinieData juce::juce_audio_utils juce::juce_audio_devices juce::juce_recommended_config_flags)
     add_test(NAME ${t}Test COMMAND ${t}Test)
 endforeach()

@@ -75,9 +75,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout()
         add (new APF (pid ("maxKm"), "Range to", juce::NormalisableRange<float> (1.f, 500.f, 0.5f, 0.5f), 500.f, unit (" km", 1)));
         add (new APB (pid ("phaseEv"), "Phase events", true));
         add (new APB (pid ("qCross"), "Quantise crossings", true));
-        add (new APF (pid ("level"), "Voice level", juce::NormalisableRange<float> (-60.f, 0.f, 0.1f), -10.f,
-            Attr().withStringFromValueFunction ([] (float v, int) { return v <= -59.9f ? juce::String ("off") : juce::String (v, 1) + " dB"; })));
-        add (new APF (pid ("air"), "Air", juce::NormalisableRange<float> (0.f, 1.f), 0.35f, pct));
         // ---- lanes mode (Rhythm.h): Mesker's Autechre thesis, Farkmell, TidalCycles
         static const int defLen[] = { 3, 4, 5, 7, 8, 11, 13, 16 };
         for (int i = 1; i <= kLanes; ++i)
@@ -165,7 +162,6 @@ void Processor::setEngineSettings (const EngineSettings& s) { engine.configure (
 void Processor::prepareToPlay (double sampleRate, int)
 {
     sr = sampleRate;
-    synth.prepare (sampleRate);
     queue.clear();
     emitter.led.clear();
     gen.reset(); lotse.reset(); memory.reset();
@@ -247,7 +243,6 @@ void Processor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::Mi
     juce::MidiBuffer out;
     emitter.panic (0, [&] (int off, uint8_t st, uint8_t d1, uint8_t d2, const Ev&) { out.addEvent (juce::MidiMessage (st, d1, d2), off); });
     queue.clear();
-    synth.allOff();
     for (const auto m : midi) out.addEvent (m.getMessage(), m.samplePosition);   // input passes untouched
     midi.swapWith (out);
 }
@@ -350,20 +345,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         midi.addEvent (msg, off);
         if (virtualOut) portBuf.addEvent (msg, off);
         ++evOut;
-        if (! isLotse)
-        {
-            if (type == 0x90 && d2 > 0)
-            {
-                float air = p ("air");
-                const int pi = e.icao ? sky->findIcao (e.icao) : -1;
-                if (pi >= 0 && sky->planes[(size_t) pi].category7 == 4) air = std::min (1.0f, air * 1.8f);
-                synth.noteOn (st & 15, d1, d2, e.pan, e.bend * (float) mp.bendRange, air);
-                ++nOut;
-            }
-            else if (type == 0x80 || type == 0x90) synth.noteOff (st & 15, d1);
-            else if (type == 0xE0) synth.bend (st & 15, ((int) msg.getPitchWheelValue() - 8192) / 8192.0f * (float) mp.bendRange);
-        }
-        else if (type == 0x90 && d2 > 0) ++nOut;
+        if (type == 0x90 && d2 > 0) ++nOut;   // note-ons out, for the meter
     };
     queue.popUntil (c.s0 + n, [&] (const Ev& e) {
         if (! memory.pass (e, c.beatAt (e.t), memAmt, memKey)) return;
@@ -374,22 +356,6 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     notesOut += nOut; eventsOut += evOut;
     soundingNow.store (emitter.led.sounding());
 
-    if (! isLotse && buffer.getNumChannels() > 0)
-    {
-        const float level = p ("level") <= -59.9f ? 0.0f : juce::Decibels::decibelsToGain (p ("level"));
-        float* L = buffer.getWritePointer (0);
-        float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
-        if (R) synth.render (L, R, n, level);
-        else
-        {
-            std::vector<float> tmp ((size_t) n, 0.0f);   // mono hosts only
-            synth.render (L, tmp.data(), n, level);
-            for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + tmp[(size_t) i]);
-        }
-        voicesNow.store (synth.activeVoices());
-        peakL.store (std::max (peakL.load() * 0.9f, buffer.getMagnitude (0, 0, n)));
-        if (R) peakR.store (std::max (peakR.load() * 0.9f, buffer.getMagnitude (1, 0, n)));
-    }
     sampleClock += n;
 }
 

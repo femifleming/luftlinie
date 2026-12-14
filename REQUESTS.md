@@ -2,6 +2,19 @@
 
 What was asked for, in the words it was typed.
 
+## 2026-12-13 — v1.4.0 (working)
+
+> ok so when i drag luftline onto a track in my DAW, it is showing up as a midi instrument that produces [audio]... remove the internal synth and drum machine
+
+(do option A, in small batches: remove Contrail entirely; Luftlinie becomes a pure MIDI generator — VST3 Instrument
+Generator / AU kAudioUnitType_Generator, no audio path. The synth lives on in git history.)
+
+- Batch 1: `synth.render` out of processBlock (and allOff from the bypass flush), `synth.prepare` out of prepareToPlay;
+  FlightTest's sim loop counts MIDI note-ons instead of measuring audio peaks.
+- Batch 2: the synth fan-in in the sink lambda gone, `Contrail.h` deleted (git history keeps it), the *level* and *air*
+  params and their midi-page rows removed, the voice/peak metering atomics retired.
+- Batch 3: CMake — AU_MAIN_TYPE kAudioUnitType_Generator; README reworded (intro, drums); test plug-ins declare no output channels.
+
 ## 2026-12-03 — v1.0.0
 
 > separately from neurosonde, can you make a midi instrument and midi processor matching the aesthetic and graphic

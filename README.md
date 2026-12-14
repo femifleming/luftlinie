@@ -1,7 +1,7 @@
 # Luftlinie + Lotse
 
 Live air traffic as MIDI. **Luftlinie** is a MIDI instrument: it listens to the aircraft around a place, tracks and
-learns them, and plays them (MIDI out, plus its own small *Contrail* voice so it sounds on its own). **Lotse** — German
+learns them, and plays them (MIDI out only — no audio of its own; point it at any synth). **Lotse** — German
 for the pilot who guides ships into harbour — is a MIDI processor: the notes you play go through the sky on their way
 out, transposed, harmonised, ratcheted, echoed and bent by the aircraft it is following.
 
@@ -131,14 +131,8 @@ Across all lanes:
   | bounce | each interval *Bounce ratio* × the last (the bouncing ball) | descending or landing |
 
   Turning and anomalous aircraft add rolls and retriggers.
-* *Drums (ch 10)* plays the lanes as General MIDI drums on channel 10. The built-in voice then switches to FM
-  percussion built from the thesis's recipes:
-  * kick: harmonicity 3, index 1.7
-  * snare: 500 Hz, harmonicity 1.97, index falling from 10 to 0
-  * hats: 2500 Hz, harmonicity 3.96, index 10 → 5
-  * plus a rim click, a clap and a cymbal
-
-  With *Drums* off, each lane plays its aircraft's mapped note instead.
+* *Drums (ch 10)* plays the lanes as General MIDI drums on channel 10 — low lanes low: kick, low tom, snare, clap,
+  closed hat, open hat, rim click and cymbal. With *Drums* off, each lane plays its aircraft's mapped note instead.
 
 **Mapping** (shared with Lotse)
 

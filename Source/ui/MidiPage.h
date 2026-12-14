@@ -108,7 +108,7 @@ public:
 
         // ---- the notes
         if (! Processor::isLotse)
-            for (auto id : { "mode", "rate", "sweep", "length", "lenSrc", "prob", "poly", "levelFt", "ringKm", "sortBy", "maxStep", "minKm", "maxKm", "phaseEv", "qCross", "level", "air" })
+            for (auto id : { "mode", "rate", "sweep", "length", "lenSrc", "prob", "poly", "levelFt", "ringKm", "sortBy", "maxStep", "minKm", "maxKm", "phaseEv", "qCross" })
                 addParam (notes, s, id);
         else
             for (auto id : { "focus", "gate", "quant", "trRange", "bandFt", "harmony", "sector", "arp", "sweep", "rate", "ratchet", "echo", "echoScale", "echoMax", "velAmt", "lenAmt", "dopplerOn", "thru" })
