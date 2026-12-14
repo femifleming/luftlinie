@@ -74,8 +74,35 @@ juce_add_plugin(Luftlinie
     COPY_PLUGIN_AFTER_BUILD ${LL_COPY_AFTER_BUILD})
 target_sources(Luftlinie PRIVATE ${LL_SOURCES})
 target_include_directories(Luftlinie PRIVATE Source)
-target_compile_definitions(Luftlinie PUBLIC ${LL_DEFS} LL_LOTSE=0)
+target_compile_definitions(Luftlinie PUBLIC ${LL_DEFS} LL_LOTSE=0 LL_CONTRAIL=1)
 target_link_libraries(Luftlinie PRIVATE LuftlinieData juce::juce_audio_utils juce::juce_audio_devices
+    PUBLIC juce::juce_recommended_config_flags ${LL_LTO})
+
+# Luftline MIDI: the same instrument, pure MIDI out — no Contrail voice (LL_CONTRAIL=0), AU Generator
+juce_add_plugin(LuftlineMIDI
+    VERSION 1.4.0
+    COMPANY_NAME "Luftlinie"
+    BUNDLE_ID "com.luftlinie.luftliniemidi"
+    PLUGIN_MANUFACTURER_CODE Lftl
+    PLUGIN_CODE Lfmn
+    FORMATS ${LL_FORMATS}
+    PRODUCT_NAME "Luftline MIDI"
+    NEEDS_CURL ${LL_CURL}
+    LV2URI "https://github.com/femifleming/luftlinie#luftline-midi"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon/icon-luftlinie.png"
+    DESCRIPTION "MIDI instrument played by live air traffic — pure MIDI out"
+    IS_SYNTH TRUE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT TRUE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    AU_MAIN_TYPE kAudioUnitType_Generator
+    VST3_CATEGORIES Instrument Generator
+    COPY_PLUGIN_AFTER_BUILD ${LL_COPY_AFTER_BUILD})
+target_sources(LuftlineMIDI PRIVATE ${LL_SOURCES})
+target_include_directories(LuftlineMIDI PRIVATE Source)
+target_compile_definitions(LuftlineMIDI PUBLIC ${LL_DEFS} LL_LOTSE=0 LL_CONTRAIL=0)
+target_link_libraries(LuftlineMIDI PRIVATE LuftlinieData juce::juce_audio_utils juce::juce_audio_devices
     PUBLIC juce::juce_recommended_config_flags ${LL_LTO})
 
 # Lotse: the MIDI processor (transforms incoming notes with the sky)
@@ -118,12 +145,21 @@ add_test(NAME CoreCheck COMMAND CoreCheck)
 
 # FlightTest / LotseTest: the whole processor offline: parsers on recorded data, the simulator, every mode and
 # transform, note balance, state, screenshots of every page (--shots dir), optional live fetch (--live)
-foreach(t Luftlinie Lotse)
+foreach(t Luftlinie LuftlineMIDI Lotse)
     if(t STREQUAL "Lotse")
         set(lotse 1)
+        set(contrail 0)
+        set(outCh 2)
         set(code 0x4c747365)
+    elseif(t STREQUAL "LuftlineMIDI")
+        set(lotse 0)
+        set(contrail 0)
+        set(outCh 0)
+        set(code 0x4c666d6e)
     else()
         set(lotse 0)
+        set(contrail 1)
+        set(outCh 2)
         set(code 0x4c666c6e)
     endif()
     juce_add_console_app(${t}Test PRODUCT_NAME "${t}Test" NEEDS_CURL ${LL_CURL})
@@ -132,9 +168,9 @@ foreach(t Luftlinie Lotse)
     target_compile_definitions(${t}Test PRIVATE ${LL_DEFS} LL_LOTSE=${lotse} JUCE_MODAL_LOOPS_PERMITTED=1
         LL_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
         JucePlugin_Name="${t}" JucePlugin_Build_Standalone=1 JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1
-        JucePlugin_ProducesMidiOutput=1 JucePlugin_IsMidiEffect=${lotse} JucePlugin_ManufacturerCode=0x4c66746c
+        JucePlugin_ProducesMidiOutput=1 JucePlugin_IsMidiEffect=${lotse} LL_CONTRAIL=${contrail} JucePlugin_ManufacturerCode=0x4c66746c
         JucePlugin_PluginCode=${code} JucePlugin_VersionString="1.0.0" JucePlugin_Manufacturer="Luftlinie"
-        JucePlugin_Desc="${t}" JucePlugin_VersionCode=0x10000 JucePlugin_MaxNumInputChannels=0 JucePlugin_MaxNumOutputChannels=0)
+        JucePlugin_Desc="${t}" JucePlugin_VersionCode=0x10000 JucePlugin_MaxNumInputChannels=0 JucePlugin_MaxNumOutputChannels=${outCh})
     target_link_libraries(${t}Test PRIVATE LuftlinieData juce::juce_audio_utils juce::juce_audio_devices juce::juce_recommended_config_flags)
     add_test(NAME ${t}Test COMMAND ${t}Test)
 endforeach()

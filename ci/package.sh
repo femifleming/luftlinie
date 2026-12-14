@@ -15,25 +15,26 @@ art() {   # artefact folder of a target (single- or multi-config generators)
     echo "missing artefacts for $tgt" >&2; exit 1
 }
 
-product() {   # target / file name
-    local name="$1"
+product() {   # target / product name (the artefacts carry the product name, which may hold a space)
+    local name="$1" prod="${2:-$1}"
     local A; A="$(art "$name")"
-    local P="$OUT/$name"; mkdir -p "$P"
-    cp -R "$A/VST3/$name.vst3" "$P/"
+    local P="$OUT/$prod"; mkdir -p "$P"
+    cp -R "$A/VST3/$prod.vst3" "$P/"
     case "$OS" in
         macOS)
-            cp -R "$A/Standalone/$name.app" "$A/AU/$name.component" "$P/"
+            cp -R "$A/Standalone/$prod.app" "$A/AU/$prod.component" "$P/"
             for f in "$P"/*.app "$P"/*.vst3 "$P"/*.component; do [ -e "$f" ] && codesign --force --deep -s - "$f"; done ;;
         Windows)
-            cp "$A/Standalone/$name.exe" "$P/" ;;
+            cp "$A/Standalone/$prod.exe" "$P/" ;;
         Linux)
-            cp "$A/Standalone/$name" "$P/"
-            [ -d "$A/LV2/$name.lv2" ] && cp -R "$A/LV2/$name.lv2" "$P/" ;;
+            cp "$A/Standalone/$prod" "$P/"
+            [ -d "$A/LV2/$prod.lv2" ] && cp -R "$A/LV2/$prod.lv2" "$P/" ;;
     esac
 }
 
-product Luftlinie
-product Lotse
+product Luftlinie "Luftlinie"
+product LuftlineMIDI "Luftline MIDI"
+product Lotse "Lotse"
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$OUT/"
 
 cd "$ROOT/dist"
