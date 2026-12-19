@@ -78,7 +78,7 @@ target_compile_definitions(Luftlinie PUBLIC ${LL_DEFS} LL_LOTSE=0 LL_CONTRAIL=1)
 target_link_libraries(Luftlinie PRIVATE LuftlinieData juce::juce_audio_utils juce::juce_audio_devices
     PUBLIC juce::juce_recommended_config_flags ${LL_LTO})
 
-# Luftline MIDI: the same instrument, pure MIDI out — no Contrail voice (LL_CONTRAIL=0), AU Generator
+# Luftline MIDI: pure MIDI out — no Contrail voice (LL_CONTRAIL=0), MIDI effect/processor
 juce_add_plugin(LuftlineMIDI
     VERSION 1.4.0
     COMPANY_NAME "Luftlinie"
@@ -90,14 +90,14 @@ juce_add_plugin(LuftlineMIDI
     NEEDS_CURL ${LL_CURL}
     LV2URI "https://github.com/femifleming/luftlinie#luftline-midi"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon/icon-luftlinie.png"
-    DESCRIPTION "MIDI instrument played by live air traffic — pure MIDI out"
-    IS_SYNTH TRUE
+    DESCRIPTION "MIDI generator played by live air traffic — pure MIDI out"
+    IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE
-    IS_MIDI_EFFECT FALSE
+    IS_MIDI_EFFECT TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    AU_MAIN_TYPE kAudioUnitType_Generator
-    VST3_CATEGORIES Instrument Generator
+    AU_MAIN_TYPE kAudioUnitType_MIDIProcessor
+    VST3_CATEGORIES Fx
     COPY_PLUGIN_AFTER_BUILD ${LL_COPY_AFTER_BUILD})
 target_sources(LuftlineMIDI PRIVATE ${LL_SOURCES})
 target_include_directories(LuftlineMIDI PRIVATE Source)
