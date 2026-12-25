@@ -104,6 +104,15 @@ static void checkOne (juce::AudioPluginFormatManager& fm, const juce::String& pa
             CHECK (ed != nullptr, "editor");
             if (ed)
             {
+               #if JUCE_WINDOWS
+                // on Windows a plug-in tells Live its size only once it sits in a window (JUCE, IPlugView::getSize)
+                if (juce::PluginHostType().isAbletonLive())
+                {
+                    ed->addToDesktop (0);
+                    ed->setVisible (true);
+                    for (int i = 0; i < 50 && ed->getWidth() < 900; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                }
+               #endif
                 CHECK (ed->getWidth() >= 900 && ed->getHeight() >= 600, "editor size %dx%d", ed->getWidth(), ed->getHeight());
                 for (int i = 0; i < 30; ++i) { juce::MessageManager::getInstance()->runDispatchLoopUntil (20); }
                 inst->editorBeingDeleted (ed.get());
