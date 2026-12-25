@@ -60,6 +60,19 @@ private:
     void spawn (Sim& s, int kind, double now);
 };
 
+// one web request at a time that another thread can end, so that closing a plug-in never waits for a slow server
+class WebGet
+{
+public:
+    juce::String get (const juce::String& url, int& code, int timeoutMs);
+    void cancel();             // ends the running request (get returns what it has)
+    void close();              // the same, and every later get returns at once
+private:
+    std::mutex m;
+    juce::WebInputStream* running = nullptr;
+    bool closed = false;
+};
+
 class RouteService : private juce::Thread
 {
 public:
@@ -74,6 +87,7 @@ private:
     std::unordered_map<std::string, std::pair<std::string, double>> cache;
     std::deque<std::string> queue;
     std::atomic<bool> enabled { true };
+    WebGet web;
 };
 
 class Engine : private juce::Thread
@@ -136,6 +150,7 @@ private:
     size_t replayPos = 0; double replayBase = 0, replayStart = 0;
     std::string replayLoaded;
     RouteService routes;
+    WebGet web;
     std::string modelKey;
 };
 }

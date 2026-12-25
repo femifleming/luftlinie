@@ -65,6 +65,8 @@ jobs:
           vst() { find build -type d -name "$2.vst3" -path "*VST3*" | grep "/Release/" | head -n 1; }   # $1 target, $2 product folder name
           hc="$(find_exe HostCheck)"
           $RUN "$hc" "$PWD/$(vst Luftlinie Luftlinie)" "$PWD/$(vst Lotse Lotse)"
+          # every mode, channel setting and Lotse effect: notes, several at once, none left hanging
+          $RUN "$hc" --modes "$PWD/$(vst Luftlinie Luftlinie)" "$PWD/$(vst Lotse Lotse)"
           # the same once more from a host named Live: Ableton needs one (silent) output to load them; there is no Live for Linux
           if [ "$RUNNER_OS" != "Linux" ]; then
             ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"

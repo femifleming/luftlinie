@@ -243,6 +243,7 @@ def fig(name, cap):
 
 def build():
     text = open(os.path.join(ROOT, 'README.md'), encoding='utf-8').read()
+    text = text.replace('](docs/manual/', '](')   # pictures in the README itself
     lines = text.split('\n')
     intro_end = next(i for i, l in enumerate(lines) if l.startswith('## '))
     intro = '\n'.join(l for l in lines[:intro_end] if not l.startswith(('# ', '<p align'))).strip()   # the cover has its own title

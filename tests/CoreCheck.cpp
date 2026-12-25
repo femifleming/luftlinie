@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <random>
+#include <set>
 
 namespace ll { double Sky::now() const { return t0 + clockOffset; } }
 using namespace ll;
@@ -234,6 +235,22 @@ static void generator()
         q.forEach ([&] (Ev& e) { if ((e.status & 0xF0) == 0x90 && hitAt < 0) hitAt = e.t; });
     }
     CHECK (hitAt >= 23999 && hitAt <= 24001, "sweep hit at sample %lld (want 24000)", (long long) hitAt);
+
+    // follow is polyphonic even when all aircraft fly at one height: a note each, or in MPE a channel each
+    for (int mpe = 0; mpe < 2; ++mpe)
+    {
+        Sky one = makeSky (8, 3);
+        for (auto& pl : one.planes) pl.altFt = 2000;
+        Generator gen; EventQueue qq; NoteLedger ll8;
+        GenParams G; G.mode = kGFollow; G.poly = 8;
+        MapParams M; M.chanMode = mpe ? kChMpe : kChFixed;
+        Clock c; c.n = 256; c.data0 = 5000;
+        gen.process (one, G, M, c, qq, ll8);
+        std::set<int> notes, chans; int ons = 0;
+        qq.forEach ([&] (Ev& e) { if ((e.status & 0xF0) == 0x90) { ++ons; notes.insert (e.d1); chans.insert (e.status & 15); } });
+        CHECK (ons == 8 && (mpe ? chans.size() == 8 && notes.size() == 1 : chans.size() == 1 && notes.size() == 8),
+               "follow, 8 aircraft at one height: %d notes on, %d different, %d channels", ons, (int) notes.size(), (int) chans.size());
+    }
 
     // every mode, random skies, long runs: notes balanced through the emitter, nothing hangs, all in range
     for (int mode = 0; mode < kNumGenModes; ++mode)

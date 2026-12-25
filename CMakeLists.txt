@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(Luftlinie VERSION 1.5.0 LANGUAGES C CXX)
+project(Luftlinie VERSION 1.5.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -44,7 +44,7 @@ endif()
 
 set(LL_SOURCES Source/Plugin.cpp Source/Editor.cpp Source/flight/Engine.cpp Source/flight/Geography.cpp)
 
-# Luftlinie: the MIDI instrument (generates notes from the sky; pure MIDI out — no audio path of its own)
+# Luftlinie: the MIDI generator (notes from the sky; pure MIDI out, no audio path of its own)
 # Link-time optimisation, except on Linux, where GCC's LTO link of the big plug-ins runs CI runners out of memory
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(LL_LTO "")
@@ -53,7 +53,7 @@ else()
 endif()
 
 juce_add_plugin(Luftlinie
-    VERSION 1.5.0
+    VERSION 1.5.1
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.luftlinie"
     PLUGIN_MANUFACTURER_CODE Lftl
@@ -70,7 +70,7 @@ juce_add_plugin(Luftlinie
     IS_MIDI_EFFECT TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     AU_MAIN_TYPE kAudioUnitType_MIDIProcessor
-    # "Instrument" is what makes Ableton Live list a VST3 that only sends MIDI; without it Live hides the plug-in
+    # VST3 has no MIDI category. "Instrument" is the one Ableton Live allows on MIDI tracks (else: an audio effect)
     VST3_CATEGORIES Instrument Generator
     COPY_PLUGIN_AFTER_BUILD ${LL_COPY_AFTER_BUILD})
 target_sources(Luftlinie PRIVATE ${LL_SOURCES})
@@ -81,7 +81,7 @@ target_link_libraries(Luftlinie PRIVATE LuftlinieData juce::juce_audio_utils juc
 
 # Lotse: the MIDI processor (transforms incoming notes with the sky)
 juce_add_plugin(Lotse
-    VERSION 1.5.0
+    VERSION 1.5.1
     COMPANY_NAME "Luftlinie"
     BUNDLE_ID "com.luftlinie.lotse"
     PLUGIN_MANUFACTURER_CODE Lftl

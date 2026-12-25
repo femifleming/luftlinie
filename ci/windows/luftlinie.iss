@@ -1,5 +1,5 @@
 ; Windows installer (Inno Setup 6): dist\Luftlinie-Windows\ -> dist\Luftlinie-Windows.exe
-; iscc /DVersion=1.5.0 ci\windows\luftlinie.iss
+; iscc /DVersion=1.5.1 ci\windows\luftlinie.iss
 #define Src "..\..\dist\Luftlinie-Windows"
 [Setup]
 AppId=com.luftlinie.installer

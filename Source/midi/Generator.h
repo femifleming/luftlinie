@@ -7,7 +7,8 @@
 //   markov    the learned Markov model of the flows (in sweep order) chooses the next flow; its nearest member plays
 //   squawk    each aircraft's transponder code read as four octal scale degrees, one aircraft per bar
 //   follow    N voices each follow one aircraft continuously, re-articulating when it moves to a new scale note;
-//             with MPE, pitch bend carries the Doppler shift and the glide between notes
+//             with MPE, pitch bend carries the Doppler shift and the glide between notes; without it, a voice whose note
+//             another voice already holds takes the nearest free scale note, so N aircraft sound as N voices
 //   lanes     eight lanes over a 16-step cycle (Rhythm.h): the sky as Autechre's probability grid, Farkmell's grids
 //             and table, euclid, event types (rolls, retriggers, constrictions, bounces), restarts, swing, spirals
 #pragma once
@@ -144,7 +145,7 @@ private:
     double lastStep = -1e9;
     int markovA = kFlows, markovB = kFlows;
     uint32_t stepCounter = 0;
-    struct FVoice { uint32_t icao = 0; int note = -1, ch = 0; int64_t since = 0; };
+    struct FVoice { uint32_t icao = 0; int note = -1, want = -1, ch = 0; int64_t since = 0; };   // want: the aircraft's own note, note: the one played
     std::array<FVoice, 16> follow {};
 
     bool inRange (const Plane::At& a, const GenParams& g) const { return a.dist >= g.minKm * 1000 && a.dist <= g.maxKm * 1000; }
@@ -431,6 +432,23 @@ private:
         }
     }
 
+    // the scale note nearest to 'note' that no other voice holds on this channel (low aircraft often share one height)
+    int freeNote (int voice, int ch, int note) const
+    {
+        auto taken = [&] (int nn)
+        {
+            for (int w = 0; w < 16; ++w)
+                if (w != voice && follow[(size_t) w].note == nn && follow[(size_t) w].ch == ch) return true;
+            return false;
+        };
+        if (! taken (note)) return note;
+        const int deg = map.scale.noteToDegree (note);
+        for (int d = 1; d <= 32; ++d)
+            for (int nn : { map.scale.degreeToNote (deg + d), map.scale.degreeToNote (deg - d) })
+                if (nn >= std::max (0, map.P.low) && nn <= std::min (127, map.P.high) && ! taken (nn)) return nn;
+        return note;   // more voices than notes in the range
+    }
+
     void followVoices (const Sky& sky, const GenParams& g, const Clock& c, EventQueue& out, NoteLedger& led)
     {
         const int n = std::clamp (g.poly, 1, 16);
@@ -457,12 +475,14 @@ private:
                     const float bend = map.bendValue (no.cents);
                     out.push ({ c.s0, (uint8_t) (0xE0 | fv.ch), 0, 0, p.icao, no.pan, bend });
                 }
-                if (no.note == fv.note || c.s0 - fv.since < minHold) continue;
+                if (no.note == fv.want || c.s0 - fv.since < minHold) continue;
             }
             if (fv.note >= 0) noteOff (c.s0, fv.ch, fv.note, out, led);
             if (g.prob < 1.0 && hash01 (p.icao, (uint32_t) no.note) > g.prob) { fv = {}; continue; }
+            const int wanted = no.note;
+            no.note = freeNote (v, no.ch, wanted);
             noteOn (c.s0, no, p.icao, out, led, mpe);
-            fv.icao = p.icao; fv.note = no.note; fv.ch = no.ch; fv.since = c.s0;
+            fv.icao = p.icao; fv.note = no.note; fv.want = wanted; fv.ch = no.ch; fv.since = c.s0;
         }
     }
 };

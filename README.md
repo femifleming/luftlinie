@@ -37,43 +37,66 @@ To place the files yourself, take the `.zip` (Mac, Windows) or `.tar.gz` (Linux)
 
 ## App or plug-in: which one to use
 
-Every version does the same thing. Pick by where you work:
+Every version does the same thing: it plays aircraft as notes (Luftlinie) or changes your notes (Lotse). Pick by where
+you work:
 
-| version | systems | use it when |
+| where you work | use | where it goes |
 |---|---|---|
-| Max for Live device | macOS, Windows | Ableton Live Suite, or Standard with Max for Live |
-| VST3 | macOS, Windows, Linux | REAPER, Bitwig, Cubase and most others |
-| Audio Unit | macOS | Logic Pro and MainStage (a *MIDI FX*) |
-| LV2 | Linux | Ardour and other LV2 hosts |
-| app | macOS, Windows, Linux | you want it outside the DAW, or want to feed several programs |
+| Ableton Live Suite, or Standard with Max for Live | Max for Live device (`.amxd`) | a MIDI track, in front of the synth |
+| Logic Pro, MainStage | Audio Unit | the *MIDI FX* slot, above the instrument |
+| REAPER, Bitwig, Cubase and other DAWs on macOS, Windows or Linux | VST3 | a track, as a MIDI plug-in |
+| Ardour and other LV2 hosts on Linux | LV2 | in front of the synth |
+| no DAW, or several programs at once | app | it has its own MIDI port |
 
-There is no VST2 version.
+There is no VST2 version, and none of them makes sound: without a synth after it you hear nothing.
 
-**Ableton Live** — use the **Max for Live devices**. They are real MIDI effects:
+### Ableton Live
+
+The two `.amxd` devices exist for Live only, because Live has no place for a MIDI plug-in: it files every VST3 and Audio
+Unit under instruments or audio effects, and never passes their notes on to the next device. A Max for Live device is a
+real MIDI effect.
+
+![Luftlinie and Lotse on one MIDI track in Ableton Live. The synth goes to their right.](docs/manual/img/ableton-devices.png)
 
 1. In Live's browser open *User Library → Presets → MIDI Effects → Max MIDI Effect*.
-2. Drag *Luftlinie* or *Lotse* onto a MIDI track, in front of the synth.
-3. Click *Open window* on the device for the full plug-in.
+2. Drag *Luftlinie* onto a MIDI track, in front of the synth. To change its notes, or the ones you play, put *Lotse*
+   between it and the synth.
+3. Press play in Live. The *MIDI out* lamp blinks with every note.
+4. Click *Open window* for the full plug-in, with all its pages and settings.
 
-The devices need the VST3s, which the installer puts in place. If they are not in the browser, drag the two `.amxd`
-files from the download's *Ableton Live* folder onto a track.
+The Mac and Windows installers and Homebrew put the devices there, and the VST3s they need in the plug-in folder. If your
+User Library is somewhere else, drag the two `.amxd` files from the *Ableton Live* folder of the `.zip` onto a track.
 
-**Ableton Live without Max for Live** — only the VST3 is left, and Live treats every VST3 as an instrument or an audio
-effect. Luftlinie and Lotse then appear under instruments, with an audio output that is always silent. Put the plug-in
-on one MIDI track and your synth on a second one. On the second track set *MIDI From* to the first track, the box below
-it to the plug-in, and *Monitor* to *In*.
+**Live without Max for Live.** The VST3s work too, but need two MIDI tracks. Live lists them under instruments, and shows
+an audio output that is always silent.
+
+1. Put *Luftlinie* on the first MIDI track.
+2. Put your synth on a second MIDI track.
+3. On the second track set *MIDI From* to the first track, and the box below it to *Luftlinie*.
+4. On the second track set *Monitor* to *In*, then press play.
+
+### Other DAWs
+
+There the VST3 and the Audio Unit work like any MIDI plug-in.
 
 **Logic Pro** — make a software instrument track with your synth, then choose Luftlinie or Lotse in the channel strip's
 *MIDI FX* slot, above the instrument.
 
 **REAPER** — put Luftlinie or Lotse in the track's FX list, before the synth.
 
-**The app** — on macOS and Linux it opens a MIDI port named *Luftlinie* (or *Lotse*). Choose that port as the MIDI input
+**DAWs that keep a plug-in's notes on its own track** — put the plug-in on one track, and choose it as the MIDI input of
+the synth's track.
+
+### The app
+
+On macOS and Linux it opens a MIDI port named *Luftlinie* (or *Lotse*). Choose that port as the MIDI input
 in your DAW. On Windows, choose a MIDI output in the app's *Options → Audio/MIDI Settings*; to reach a DAW on the same
 computer that has to be a virtual cable such as loopMIDI. In the Lotse app, choose your keyboard as MIDI input in the
 same window.
 
-**If a plug-in is not listed**, rescan in the DAW (in Live: *Settings → Plug-Ins → Rescan*, with the VST3 folders
+### If a plug-in is not listed
+
+Rescan in the DAW (in Live: *Settings → Plug-Ins → Rescan*, with the VST3 folders
 switched on). Before 1.5 there was a third plug-in, *Luftline MIDI*, and Luftlinie had a small synth of its own.
 Luftlinie is now MIDI only, so *Luftline MIDI* is gone and can be deleted. Sets that used the old Luftlinie Audio Unit
 need it added again, because an Audio Unit's type is part of its identity.
@@ -121,6 +144,10 @@ What it learns is saved per place (`~/Library/Application Support/Luftlinie/mode
 folder elsewhere; `LUFTLINIE_DIR` overrides) and comes back next time. *Forget what was learned* clears it.
 
 ## Luftlinie: playing the sky
+
+It is polyphonic: every aircraft can have a note of its own, so several sound at once. In *follow* and MPE that goes up
+to 16 (*Follow voices* sets how many are held). In *follow*, aircraft at the same height take neighbouring notes of the
+scale, so none swallows another.
 
 **Modes**
 
@@ -287,7 +314,8 @@ Linux needs the usual JUCE packages plus `libcurl4-openssl-dev` (see `.github/wo
 **Tests.** `CoreCheck` (geodesy, the filters, the phase model, the learners, every mode and chain setting for hanging
 notes and timing), `LuftlinieTest` / `LotseTest` (parsers on recorded responses, prediction accuracy on recorded London
 traffic, the simulator, the processor end to end, state, the editor; `--shots <dir>` saves every page, `--live` uses the
-real network), `HostCheck <plug-in>…` (loads the built VST3/AU as a host does, plays it for a minute, and fails if any audio comes out).
+real network), `HostCheck <plug-in>…` (loads the built VST3/AU as a host does, plays it, and fails if any audio comes out;
+`--modes` plays every mode, channel setting and Lotse effect, and counts the notes that sound together).
 
 ### Signing the Mac version
 

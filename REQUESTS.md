@@ -2,6 +2,34 @@
 
 What was asked for, in the words it was typed.
 
+## 2026-12-25 — v1.5.1
+
+> i see that you made luftline.amxd but the luftline vst that shows up in ableton still shows up as an audio generator or
+> midi insttumrnt and does not send midi information on that track, fix that
+
+> luftline should have nothing to do with max at all, i want it to be just a vst/vst3 and au that i can place on a track
+> in any daw and it just generates midi out. delete and dont worry about the amxd device.
+
+> okay, you can keep the max for live device just for ableton, and make sure you add the documentation for it on the
+> github when you push it, and test and make sure it works in ableton before committing and pushing. you were righjt, it
+> seems like jsut for ableton the amxd is a good idea, but make sure it sends midi in the other daws in the way that a
+> normal midi plugin would.
+
+> when you are finished, commit, push, update the pdf manual, update the readme, update the github page with the
+> documentation etc, then release.
+
+> make sure the plugin is polyphonic as well. i beleive it is already.
+
+> test the different midi modes the plugin has as well.
+
+- The Max for Live devices stay, for Ableton Live only. Everywhere else the VST3 and Audio Unit are the MIDI plug-ins.
+- Tested in Live 12.4.17: Luftlinie, and Luftlinie into Lotse, on one track; the VST3 feeding a second track.
+- *follow* was not polyphonic when aircraft flew at the same height: they shared one note. Now each has its own.
+- Closing a plug-in no longer waits for a slow flight-data server (it could take 8 seconds), and a saved set asks for
+  its own place first instead of London.
+- `HostCheck --modes` plays every mode, channel setting and Lotse effect on the real plug-ins, also in the build.
+- README and manual: Ableton Live step by step, with and without Max for Live, and the other DAWs.
+
 ## 2026-12-25 — v1.5.0
 
 > right now its confusing how the app/vst/vst3/au wwork. I want luftline by itself to be an app that does not generate

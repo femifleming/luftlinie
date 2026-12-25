@@ -5,3 +5,4 @@ dist/
 *.llrec
 *.wav
 m4l/*.amxd
+.cache/

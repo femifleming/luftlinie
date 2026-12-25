@@ -295,7 +295,7 @@ Batch Simulator::step (double now)
 
 // ---------------------------------------------------------------------------------------------------- routes
 RouteService::RouteService() : juce::Thread ("Luftlinie routes") { startThread (juce::Thread::Priority::low); }
-RouteService::~RouteService() { stopThread (4000); }
+RouteService::~RouteService() { signalThreadShouldExit(); web.close(); stopThread (4000); }
 
 void RouteService::want (const std::string& cs, bool airborne)
 {
@@ -318,6 +318,25 @@ std::string RouteService::get (const std::string& cs)
     return it == cache.end() ? std::string() : it->second.first;
 }
 
+juce::String WebGet::get (const juce::String& url, int& code, int timeoutMs)
+{
+    code = 0;
+    juce::WebInputStream in (juce::URL (url), false);
+    in.withExtraHeaders ("User-Agent: Luftlinie/1.0\r\nAccept: application/json, text/plain").withConnectionTimeout (timeoutMs);
+    {
+        std::lock_guard<std::mutex> l (m);
+        if (closed) return {};
+        running = &in;
+    }
+    juce::String body;
+    if (in.connect (nullptr) && ! in.isError()) { code = in.getStatusCode(); body = in.readEntireStreamAsString(); }
+    std::lock_guard<std::mutex> l (m);
+    running = nullptr;
+    return body;
+}
+void WebGet::cancel() { std::lock_guard<std::mutex> l (m); if (running != nullptr) running->cancel(); }
+void WebGet::close()  { std::lock_guard<std::mutex> l (m); closed = true; if (running != nullptr) running->cancel(); }
+
 void RouteService::run()
 {
     while (! threadShouldExit())
@@ -328,13 +347,9 @@ void RouteService::run()
             if (! queue.empty()) { cs = queue.front(); queue.pop_front(); }
         }
         if (cs.empty() || ! enabled) { wait (500); continue; }
-        juce::URL url ("https://hexdb.io/callsign-route?callsign=" + juce::URL::addEscapeChars (cs, true));
         int code = 0;
-        juce::String body;
-        if (auto in = url.createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                                 .withConnectionTimeoutMs (6000).withStatusCode (&code)
-                                                 .withExtraHeaders ("User-Agent: Luftlinie/1.0")))
-            body = in->readEntireStreamAsString().trim();
+        const auto body = web.get ("https://hexdb.io/callsign-route?callsign=" + juce::URL::addEscapeChars (cs, true), code, 6000).trim();
+        if (threadShouldExit()) return;
         std::string route;
         // expected "EGLL-RJTT" (sometimes with stops "EGLL-OMDB-YSSY"); anything else = unknown
         if (code == 200 && body.length() >= 9 && body.length() < 40 && body.containsOnly ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"))
@@ -364,7 +379,7 @@ Engine::~Engine() { stop(); }
 void Engine::start() { if (! isThreadRunning()) startThread (juce::Thread::Priority::normal); }
 void Engine::stop()
 {
-    signalThreadShouldExit(); wake.signal(); stopThread (8000);
+    signalThreadShouldExit(); web.close(); wake.signal(); stopThread (8000);
     std::lock_guard<std::mutex> l (settingsLock);
     if (cfg.learn) saveModel (cfg);
     recordOut.reset();
@@ -372,8 +387,15 @@ void Engine::stop()
 
 void Engine::configure (const EngineSettings& s)
 {
-    { std::lock_guard<std::mutex> l (settingsLock); cfg = s; }
-    cfgChanged = true;
+    bool elsewhere = false;   // the running request, if any, asks for something no longer wanted
+    {
+        std::lock_guard<std::mutex> l (settingsLock);
+        elsewhere = s.source != cfg.source || ! juce::exactlyEqual (s.lat, cfg.lat) || ! juce::exactlyEqual (s.lon, cfg.lon)
+                 || ! juce::exactlyEqual (s.radiusKm, cfg.radiusKm) || s.localUrl != cfg.localUrl;
+        cfg = s;
+        cfgChanged = true;
+    }
+    if (elsewhere) web.cancel();
     wake.signal();
 }
 EngineSettings Engine::settings() const { std::lock_guard<std::mutex> l (settingsLock); return cfg; }
@@ -393,19 +415,6 @@ void Engine::resetLearning()
 }
 
 juce::File Engine::recordingsDir() const { auto d = appDataDir().getChildFile ("recordings"); d.createDirectory(); return d; }
-
-static juce::String httpGet (const juce::String& u, int& code, int& ms)
-{
-    const auto t0 = juce::Time::getMillisecondCounterHiRes();
-    juce::String body;
-    code = 0;
-    if (auto in = juce::URL (u).createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                                       .withConnectionTimeoutMs (9000).withStatusCode (&code)
-                                                       .withExtraHeaders ("User-Agent: Luftlinie/1.0\r\nAccept: application/json")))
-        body = in->readEntireStreamAsString();
-    ms = (int) (juce::Time::getMillisecondCounterHiRes() - t0);
-    return body;
-}
 
 Batch Engine::fetch (const EngineSettings& s, double localNow)
 {
@@ -427,7 +436,9 @@ Batch Engine::fetch (const EngineSettings& s, double localNow)
             default: break;
         }
         int code = 0, ms = 0;
-        const auto body = httpGet (u, code, ms);
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const auto body = web.get (u, code, 9000);
+        ms = (int) (juce::Time::getMillisecondCounterHiRes() - t0);
         Batch b;
         if (code != 200 || body.isEmpty())
         {
@@ -453,6 +464,7 @@ Batch Engine::fetch (const EngineSettings& s, double localNow)
                 for (auto alt : order)
                 {
                     if (alt == s.source) continue;
+                    if (threadShouldExit() || cfgChanged) break;
                     Batch c = netFetch (alt);
                     if (c.error.empty()) { c.error.clear(); return c; }
                 }
@@ -820,11 +832,13 @@ void Engine::loadModel (const EngineSettings& s)
 void Engine::run()
 {
     double nextPoll = 0;
+    wait (250);   // a host hands over the saved settings right after loading: ask for the saved place first, not the default
     while (! threadShouldExit())
     {
         const double localNow = juce::Time::currentTimeMillis() / 1000.0;
+        const bool changed = cfgChanged.exchange (false);   // before reading them, so that no change is missed
         EngineSettings s = settings();
-        if (cfgChanged.exchange (false))
+        if (changed)
         {
             if (! modelKey.empty() && modelKey != s.refCode && s.learn)
             {
@@ -838,7 +852,6 @@ void Engine::run()
             if (! s.record) recordOut.reset();
             routes.setEnabled (s.routes);
             nextPoll = 0;
-            cfgChanged = false;
             if (s.source == Source::Synthetic) { sim = std::make_unique<Simulator>(); sim->reset (s, *geography()); }
         }
         if (localNow >= nextPoll)
@@ -848,6 +861,8 @@ void Engine::run()
             if (s.source == Source::OpenSky) interval = std::max (60.0, interval);
             if (s.source == Source::Synthetic || s.source == Source::Replay) interval = std::min (interval, 1.0);
             const Batch b = fetch (s, localNow);
+            if (threadShouldExit()) break;
+            if (cfgChanged) continue;   // the settings changed during the request: ask again with the new ones
             integrate (b, s, juce::Time::currentTimeMillis() / 1000.0);
             publish (s, juce::Time::currentTimeMillis() / 1000.0);
             nextPoll = localNow + (b.error.empty() ? interval : std::min (30.0, interval * (1 + failures % 4)));
