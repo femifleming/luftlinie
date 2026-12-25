@@ -75,11 +75,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout()
         add (new APF (pid ("maxKm"), "Range to", juce::NormalisableRange<float> (1.f, 500.f, 0.5f, 0.5f), 500.f, unit (" km", 1)));
         add (new APB (pid ("phaseEv"), "Phase events", true));
         add (new APB (pid ("qCross"), "Quantise crossings", true));
-#if LL_CONTRAIL && ! LL_LOTSE
-        add (new APF (pid ("level"), "Voice level", juce::NormalisableRange<float> (-60.f, 0.f, 0.1f), -10.f,
-            Attr().withStringFromValueFunction ([] (float v, int) { return v <= -59.9f ? juce::String ("off") : juce::String (v, 1) + " dB"; })));
-        add (new APF (pid ("air"), "Air", juce::NormalisableRange<float> (0.f, 1.f), 0.35f, pct));
-#endif
         // ---- lanes mode (Rhythm.h): Mesker's Autechre thesis, Farkmell, TidalCycles
         static const int defLen[] = { 3, 4, 5, 7, 8, 11, 13, 16 };
         for (int i = 1; i <= kLanes; ++i)
@@ -141,9 +136,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout Processor::layout()
 }
 
 
+// No audio buses: MIDI is all that comes out. The one exception is Ableton Live, which won't load a VST3 that has no
+// audio output at all, so there (and only there) we declare one. processBlock clears it: it is always silence.
+static bool needsSilentOutput() { return juce::PluginHostType().isAbletonLive(); }
+
+Processor::BusesProperties Processor::midiOnlyBuses()
+{
+    BusesProperties none;
+    return needsSilentOutput() ? none.withOutput ("Silent (MIDI only)", juce::AudioChannelSet::stereo(), true) : none;
+}
+
 Processor::Processor()
-    : juce::AudioProcessor (isLotse ? BusesProperties()   // a MIDI effect: no audio at all
-                                    : BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : juce::AudioProcessor (midiOnlyBuses()),
       apvts (*this, nullptr, "params", layout())
 {
     inBuf.reserve (4096);
@@ -158,8 +162,9 @@ Processor::~Processor()
 
 bool Processor::isBusesLayoutSupported (const BusesLayout& l) const
 {
-    if (isLotse) return l.getMainOutputChannelSet().isDisabled() || l.getMainOutputChannels() <= 2;
-    return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo() || l.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
+    if (! l.getMainInputChannelSet().isDisabled()) return false;
+    const auto out = l.getMainOutputChannelSet();
+    return out.isDisabled() || (needsSilentOutput() && (out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono()));
 }
 
 void Processor::setEngineSettings (const EngineSettings& s) { engine.configure (s); }
@@ -167,9 +172,6 @@ void Processor::setEngineSettings (const EngineSettings& s) { engine.configure (
 void Processor::prepareToPlay (double sampleRate, int)
 {
     sr = sampleRate;
-#if LL_CONTRAIL && ! LL_LOTSE
-    synth.prepare (sampleRate);
-#endif
     queue.clear();
     emitter.led.clear();
     gen.reset(); lotse.reset(); memory.reset();
@@ -251,9 +253,6 @@ void Processor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::Mi
     juce::MidiBuffer out;
     emitter.panic (0, [&] (int off, uint8_t st, uint8_t d1, uint8_t d2, const Ev&) { out.addEvent (juce::MidiMessage (st, d1, d2), off); });
     queue.clear();
-#if LL_CONTRAIL && ! LL_LOTSE
-    synth.allOff();
-#endif
     for (const auto m : midi) out.addEvent (m.getMessage(), m.samplePosition);   // input passes untouched
     midi.swapWith (out);
 }
@@ -321,7 +320,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     {
         if (gp.mode != lastMode) { gen.releaseFollow (c, queue, emitter.led); lastMode = gp.mode; }
         if (playing) gen.process (*sky, gp, mp, c, queue, emitter.led);
-        // the instrument also plays what comes in
+        // notes that come in pass through, next to the ones the sky writes
         for (auto& e : inBuf) queue.push ({ c.s0 + e.offset, e.status, e.d1, e.d2 });
     }
     else
@@ -356,24 +355,7 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         midi.addEvent (msg, off);
         if (virtualOut) portBuf.addEvent (msg, off);
         ++evOut;
-#if LL_CONTRAIL && ! LL_LOTSE
-        if (! isLotse)
-        {
-            if (type == 0x90 && d2 > 0)
-            {
-                float air = p ("air");
-                const int pi = e.icao ? sky->findIcao (e.icao) : -1;
-                if (pi >= 0 && sky->planes[(size_t) pi].category7 == 4) air = std::min (1.0f, air * 1.8f);
-                synth.noteOn (st & 15, d1, d2, e.pan, e.bend * (float) mp.bendRange, air);
-                ++nOut;
-            }
-            else if (type == 0x80 || type == 0x90) synth.noteOff (st & 15, d1);
-            else if (type == 0xE0) synth.bend (st & 15, ((int) msg.getPitchWheelValue() - 8192) / 8192.0f * (float) mp.bendRange);
-        }
-        else if (type == 0x90 && d2 > 0) ++nOut;   // note-ons out, for the meter
-#else
         if (type == 0x90 && d2 > 0) ++nOut;   // note-ons out, for the meter
-#endif
     };
     queue.popUntil (c.s0 + n, [&] (const Ev& e) {
         if (! memory.pass (e, c.beatAt (e.t), memAmt, memKey)) return;
@@ -384,24 +366,6 @@ void Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     notesOut += nOut; eventsOut += evOut;
     soundingNow.store (emitter.led.sounding());
 
-#if LL_CONTRAIL && ! LL_LOTSE
-    if (! isLotse && buffer.getNumChannels() > 0)
-    {
-        const float level = p ("level") <= -59.9f ? 0.0f : juce::Decibels::decibelsToGain (p ("level"));
-        float* L = buffer.getWritePointer (0);
-        float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
-        if (R) synth.render (L, R, n, level);
-        else
-        {
-            std::vector<float> tmp ((size_t) n, 0.0f);   // mono hosts only
-            synth.render (L, tmp.data(), n, level);
-            for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + tmp[(size_t) i]);
-        }
-        voicesNow.store (synth.activeVoices());
-        peakL.store (std::max (peakL.load() * 0.9f, buffer.getMagnitude (0, 0, n)));
-        if (R) peakR.store (std::max (peakR.load() * 0.9f, buffer.getMagnitude (1, 0, n)));
-    }
-#endif
     sampleClock += n;
 }
 

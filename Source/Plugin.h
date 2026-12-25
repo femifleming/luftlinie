@@ -1,21 +1,14 @@
-// One processor, built three ways: Luftlinie (LL_LOTSE=0, LL_CONTRAIL=1: MIDI instrument that generates notes,
-// with its own voice), Luftline MIDI (LL_LOTSE=0, LL_CONTRAIL=0: the same, pure MIDI out) and Lotse (LL_LOTSE=1:
-// a MIDI effect that transforms incoming notes). All read the same flight engine.
+// One processor, built two ways: Luftlinie (LL_LOTSE=0) writes MIDI from the sky, Lotse (LL_LOTSE=1) transforms the
+// MIDI it is sent. Both read the same flight engine. Neither makes any sound: MIDI is all that leaves them.
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "flight/Engine.h"
 #include "midi/Lanes.h"
 #include "midi/Memory.h"
-#if ! LL_LOTSE && LL_CONTRAIL
- #include "synth/Contrail.h"
-#endif
 
 #ifndef LL_LOTSE
  #define LL_LOTSE 0
-#endif
-#ifndef LL_CONTRAIL
- #define LL_CONTRAIL 1
 #endif
 
 namespace ll
@@ -27,7 +20,6 @@ public:
     ~Processor() override;
 
     static constexpr bool isLotse = LL_LOTSE != 0;
-    static constexpr bool hasVoice = ! isLotse && LL_CONTRAIL != 0;   // Luftlinie's own Contrail voice
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -40,8 +32,8 @@ public:
     const juce::String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
-    bool isMidiEffect() const override { return isLotse; }
-    double getTailLengthSeconds() const override { return isLotse ? 0.0 : 1.0; }
+    bool isMidiEffect() const override { return true; }
+    double getTailLengthSeconds() const override { return 0.0; }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
@@ -61,10 +53,6 @@ public:
     std::atomic<double> bpmNow { 120 }, beatNow { 0 };
     std::atomic<bool> playingNow { false };
     std::atomic<int> notesOut { 0 }, eventsOut { 0 }, soundingNow { 0 };
-#if LL_CONTRAIL && ! LL_LOTSE
-    std::atomic<int> voicesNow { 0 };
-    std::atomic<float> peakL { 0 }, peakR { 0 };
-#endif
     std::atomic<int> lastInNote { -1 };
 
     EngineSettings engineSettings() const { return engine.settings(); }
@@ -79,6 +67,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
 
 private:
+    static BusesProperties midiOnlyBuses();
     void handleAsyncUpdate() override {}
     double sr = 48000;
     int64_t sampleClock = 0;
@@ -86,9 +75,6 @@ private:
     bool wasPlaying = false;
     EventQueue queue;
     Emitter emitter;
-#if LL_CONTRAIL && ! LL_LOTSE
-    Contrail synth;
-#endif
     std::vector<InEv> inBuf;
     std::unique_ptr<juce::MidiOutput> virtualOut;
     juce::String midiPortName;

@@ -1,13 +1,82 @@
+<p align="center"><img src="docs/icon.png" width="128" alt="Luftlinie icon"></p>
+
 # Luftlinie + Lotse
 
-Live air traffic as MIDI. **Luftlinie** is a MIDI instrument: it listens to the aircraft around a place, tracks and
-learns them, and plays them — through its own small *Contrail* voice (MIDI out regardless), so it sounds on its own in
-a DAW. **Luftline MIDI** is the same instrument without the voice: pure MIDI out only, for pointing at any synth you
-like. **Lotse** — German for the pilot who guides ships into harbour — is a MIDI processor: the notes you play go
-through the sky on their way out, transposed, harmonised, ratcheted, echoed and bent by the aircraft it is following.
+Live air traffic as MIDI. Neither plug-in makes any sound: they send notes, and you choose the synth that plays them.
 
-All three run as VST3 (macOS, Windows, Linux), Audio Unit (macOS), LV2 (Linux) and as stand-alone apps (with a virtual
-MIDI output port on macOS and Linux, so any DAW or synth can listen to them).
+* **Luftlinie** makes MIDI. It listens to the aircraft around a place, tracks and learns them, and turns them into notes
+  and controllers.
+* **Lotse** changes MIDI. The name is German for the pilot who guides ships into harbour. The notes you play go through
+  the sky on their way out: transposed, harmonised, ratcheted, echoed and bent by the aircraft it is following.
+
+## Install
+
+Download, double-click, done. Each installer holds both products: the apps, the plug-ins and the Ableton Live devices.
+
+| system | download |
+|---|---|
+| Mac | [Luftlinie-macOS.pkg](https://github.com/femifleming/luftlinie/releases/latest/download/Luftlinie-macOS.pkg) |
+| Windows | [Luftlinie-Windows.exe](https://github.com/femifleming/luftlinie/releases/latest/download/Luftlinie-Windows.exe) |
+| Linux (Debian, Ubuntu, Mint) | [Luftlinie-Linux.deb](https://github.com/femifleming/luftlinie/releases/latest/download/Luftlinie-Linux.deb) |
+
+**Mac** — the installer is not registered with Apple yet, so macOS stops it the first time. Click *Done*, open *System
+Settings → Privacy & Security*, scroll down and click *Open Anyway*. That is needed once, for the installer only: the
+apps and plug-ins it installs open normally. The apps go to the *Applications* folder in your
+home folder; Spotlight finds them.
+
+**Windows** — if SmartScreen appears, click *More info*, then *Run anyway*.
+
+**Homebrew** (Mac) — this one shows no warning at all:
+
+```
+brew install --cask femifleming/tap/luftlinie
+```
+
+To place the files yourself, take the `.zip` (Mac, Windows) or `.tar.gz` (Linux) from the
+[release page](https://github.com/femifleming/luftlinie/releases/latest).
+
+## App or plug-in: which one to use
+
+Every version does the same thing. Pick by where you work:
+
+| version | systems | use it when |
+|---|---|---|
+| Max for Live device | macOS, Windows | Ableton Live Suite, or Standard with Max for Live |
+| VST3 | macOS, Windows, Linux | REAPER, Bitwig, Cubase and most others |
+| Audio Unit | macOS | Logic Pro and MainStage (a *MIDI FX*) |
+| LV2 | Linux | Ardour and other LV2 hosts |
+| app | macOS, Windows, Linux | you want it outside the DAW, or want to feed several programs |
+
+There is no VST2 version.
+
+**Ableton Live** — use the **Max for Live devices**. They are real MIDI effects:
+
+1. In Live's browser open *User Library → Presets → MIDI Effects → Max MIDI Effect*.
+2. Drag *Luftlinie* or *Lotse* onto a MIDI track, in front of the synth.
+3. Click *Open window* on the device for the full plug-in.
+
+The devices need the VST3s, which the installer puts in place. If they are not in the browser, drag the two `.amxd`
+files from the download's *Ableton Live* folder onto a track.
+
+**Ableton Live without Max for Live** — only the VST3 is left, and Live treats every VST3 as an instrument or an audio
+effect. Luftlinie and Lotse then appear under instruments, with an audio output that is always silent. Put the plug-in
+on one MIDI track and your synth on a second one. On the second track set *MIDI From* to the first track, the box below
+it to the plug-in, and *Monitor* to *In*.
+
+**Logic Pro** — make a software instrument track with your synth, then choose Luftlinie or Lotse in the channel strip's
+*MIDI FX* slot, above the instrument.
+
+**REAPER** — put Luftlinie or Lotse in the track's FX list, before the synth.
+
+**The app** — on macOS and Linux it opens a MIDI port named *Luftlinie* (or *Lotse*). Choose that port as the MIDI input
+in your DAW. On Windows, choose a MIDI output in the app's *Options → Audio/MIDI Settings*; to reach a DAW on the same
+computer that has to be a virtual cable such as loopMIDI. In the Lotse app, choose your keyboard as MIDI input in the
+same window.
+
+**If a plug-in is not listed**, rescan in the DAW (in Live: *Settings → Plug-Ins → Rescan*, with the VST3 folders
+switched on). Before 1.5 there was a third plug-in, *Luftline MIDI*, and Luftlinie had a small synth of its own.
+Luftlinie is now MIDI only, so *Luftline MIDI* is gone and can be deleted. Sets that used the old Luftlinie Audio Unit
+need it added again, because an Audio Unit's type is part of its identity.
 
 ## The sky
 
@@ -132,7 +201,7 @@ Across all lanes:
   | bounce | each interval *Bounce ratio* × the last (the bouncing ball) | descending or landing |
 
   Turning and anomalous aircraft add rolls and retriggers.
-* *Drums (ch 10)* plays the lanes as General MIDI drums on channel 10 — low lanes low: kick, low tom, snare, clap,
+* *Drums (ch 10)* sends the lanes as General MIDI drum notes on channel 10 — low lanes low: kick, low tom, snare, clap,
   closed hat, open hat, rim click and cymbal. With *Drums* off, each lane plays its aircraft's mapped note instead.
 
 **Mapping** (shared with Lotse)
@@ -206,17 +275,29 @@ settings. Both: the nine event types as the focus aircraft weights them, each dr
 
 ## Building
 
+`m4l/build.py` writes the two Max for Live devices, `ci/package.sh` the archives and installers.
+
 ```
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release        # -DJUCE_DIR=/path/to/JUCE, otherwise JUCE 9.0.5 is fetched
-cmake --build build --target Luftlinie_All LuftlineMIDI_All Lotse_All
+cmake --build build --target Luftlinie_All Lotse_All
 ```
 
 Linux needs the usual JUCE packages plus `libcurl4-openssl-dev` (see `.github/workflows/build.yml`).
 
 **Tests.** `CoreCheck` (geodesy, the filters, the phase model, the learners, every mode and chain setting for hanging
-notes and timing), `LuftlinieTest` / `LuftlineMIDITest` / `LotseTest` (parsers on recorded responses, prediction accuracy on recorded London
+notes and timing), `LuftlinieTest` / `LotseTest` (parsers on recorded responses, prediction accuracy on recorded London
 traffic, the simulator, the processor end to end, state, the editor; `--shots <dir>` saves every page, `--live` uses the
-real network), `HostCheck <plug-in>…` (loads the built VST3/AU as a host does and plays it for a minute).
+real network), `HostCheck <plug-in>…` (loads the built VST3/AU as a host does, plays it for a minute, and fails if any audio comes out).
+
+### Signing the Mac version
+
+macOS opens a download without a warning only when it is signed with a *Developer ID* and notarised by Apple, which
+takes a paid Apple Developer membership. The build does both for tagged releases once these repository secrets exist:
+
+* `MACOS_CERT_P12`: one `.p12` holding the *Developer ID Application* and *Developer ID Installer* certificates, in base64
+* `MACOS_CERT_PASSWORD`: the password of that file
+* `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`: an App Store Connect API key (the text of the `.p8`), its ID
+  and its issuer ID
 
 ## Credits
 

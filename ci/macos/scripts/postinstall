@@ -1,0 +1,17 @@
+#!/bin/bash
+# Puts the two Max for Live devices into Live's User Library, when this Mac has one.
+# (Runs as the user: the installer never asks for a password.)
+SRC="$HOME/Library/Application Support/Luftlinie/Ableton Live"
+place() {   # a User Library folder
+    [ -d "$1" ] || return 0
+    local d="$1/Presets/MIDI Effects/Max MIDI Effect"
+    mkdir -p "$d" && cp "$SRC"/*.amxd "$d/"
+}
+place "$HOME/Music/Ableton/User Library"
+# a library that was moved elsewhere: Live keeps its place in Library.cfg
+for cfg in "$HOME/Library/Preferences/Ableton"/Live*/Library.cfg; do
+    [ -f "$cfg" ] || continue
+    p="$(sed -n '/ProjectName Value="User Library"/,/ProjectPath/s/.*ProjectPath Value="\([^"]*\)".*/\1/p' "$cfg" | head -n 1 | sed 's/&apos;/'"'"'/g; s/&amp;/\&/g')"
+    [ -n "$p" ] && place "$p/User Library"
+done
+exit 0

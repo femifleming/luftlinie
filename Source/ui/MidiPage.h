@@ -111,9 +111,6 @@ public:
         {
             for (auto id : { "mode", "rate", "sweep", "length", "lenSrc", "prob", "poly", "levelFt", "ringKm", "sortBy", "maxStep", "minKm", "maxKm", "phaseEv", "qCross" })
                 addParam (notes, s, id);
-#if LL_CONTRAIL && ! LL_LOTSE
-            for (auto id : { "level", "air" }) addParam (notes, s, id);
-#endif
         }
         else
             for (auto id : { "focus", "gate", "quant", "trRange", "bandFt", "harmony", "sector", "arp", "sweep", "rate", "ratchet", "echo", "echoScale", "echoMax", "velAmt", "lenAmt", "dopplerOn", "thru" })

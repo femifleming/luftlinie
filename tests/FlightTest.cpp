@@ -1,12 +1,11 @@
 // FlightTest (LuftlinieTest / LotseTest): the whole processor, offline and deterministic.
 //   parsers on recorded adsb.lol / adsb.fi / OpenSky responses, the engine on that data (Kalman predictions against
 //   the next recording), the simulator through the engine (phases, runway in use, movements), every mode / chain
-//   setting through processBlock (note balance, ranges, finite audio under the ceiling), state round trip, the
+//   setting through processBlock (note balance, ranges, never a sample of audio), state round trip, the
 //   editor on every page (screenshots with --shots <dir>), optional live check (--live).
 // LUFTLINIE_DIR is pointed at a temporary folder: tests never touch the user's learned models or recordings.
 #include "Plugin.h"
 #include "Editor.h"
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <cstdio>
 
 using namespace ll;
@@ -155,7 +154,9 @@ static std::unique_ptr<Processor> makeProcessor (int seconds)
 static void processing()
 {
     auto p = makeProcessor (240);
-    p->setPlayConfigDetails (0, 2, 48000, 512);
+    CHECK (p->isMidiEffect() && p->producesMidi() && p->acceptsMidi(), "a MIDI effect: MIDI in, MIDI out");
+    CHECK (p->getBusCount (true) == 0 && p->getBusCount (false) == 0, "no audio buses outside Live: %d in, %d out", p->getBusCount (true), p->getBusCount (false));
+    p->setPlayConfigDetails (0, 0, 48000, 512);
     p->prepareToPlay (48000, 512);
     juce::AudioBuffer<float> buf (2, 512);
     const int modes = Processor::isLotse ? 6 : kNumGenModes;
@@ -178,6 +179,7 @@ static void processing()
             setParam (*p, "sync", 2); setParam (*p, "bpm", 150);
             MidiCheck mc;
             int notesOut = 0;
+            float sound = 0;
             juce::Random rng (mode * 10 + variant);
             std::array<bool, 128> held {};
             for (int b = 0; b < 1200; ++b)   // ~13 s
@@ -188,8 +190,9 @@ static void processing()
                     const int note = 40 + rng.nextInt (40);
                     if (rng.nextInt (6) == 0) { if (! held[(size_t) note]) m.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) (20 + rng.nextInt (100))), rng.nextInt (512)); else m.addEvent (juce::MidiMessage::noteOff (1, note), rng.nextInt (512)); held[(size_t) note] = ! held[(size_t) note]; }
                 }
-                buf.clear();
+                for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::fill (buf.getWritePointer (c), 0.5f, 512);   // whatever a host leaves there
                 p->processBlock (buf, m);
+                sound = std::max (sound, buf.getMagnitude (0, 512));
                 mc.feed (m);
                 for (const auto sm : m) if (sm.getMessage().isNoteOn()) ++notesOut;
             }
@@ -199,6 +202,7 @@ static void processing()
             p->processBlock (buf, m); mc.feed (m);
             juce::MidiBuffer e2;
             p->processBlockBypassed (buf, e2); mc.feed (e2);
+            CHECK (juce::exactlyEqual (sound, 0.0f), "mode %d variant %d: audio came out (%.3f)", mode, variant, sound);
             CHECK (mc.ons > 0, "mode %d variant %d made no notes", mode, variant);
             CHECK (mc.bad == 0 && mc.hanging() == 0, "mode %d variant %d: bad %d hanging %d", mode, variant, mc.bad, mc.hanging());
             CHECK (notesOut >= mc.ons / 2 && notesOut <= mc.ons * 4 + 64, "mode %d variant %d: %d note-ons out vs %d in", mode, variant, notesOut, mc.ons);
@@ -243,7 +247,7 @@ static void editorShots (const juce::String& dir, bool live)
                         parseReadsb (fixture ("adsblol_lhr_3.json"), Source::AdsbLol, 0) };
         for (auto& b : bs) p->engine.ingest (b, local - (bs[2].t - b.t));
     }
-    p->setPlayConfigDetails (0, 2, 48000, 512);
+    p->setPlayConfigDetails (0, 0, 48000, 512);
     p->prepareToPlay (48000, 512);
     setParam (*p, "sync", 2);
     std::unique_ptr<Editor> ed (dynamic_cast<Editor*> (p->createEditor()));
@@ -293,53 +297,6 @@ static void editorShots (const juce::String& dir, bool live)
     p->releaseResources();
 }
 
-// --render <out.wav> <seconds> [param=value ...]: the instrument on the simulated sky, in real time, to a WAV
-// (the video manual's sound demos). The sky is fed one simulator step per second of audio, as the engine would be.
-static int render (const juce::String& out, double seconds, const juce::StringArray& kv)
-{
-    auto p = std::make_unique<Processor>();
-    p->engine.stop();
-    EngineSettings s; s.routes = false; s.source = Source::Synthetic; s.simCount = 34;
-    p->engine.configure (s);
-    Simulator sim; sim.reset (s, *geography());
-    double t = juce::Time::currentTimeMillis() / 1000.0 - 180;
-    for (int i = 0; i < 180; ++i) p->engine.ingest (sim.step (t + i), t + i);
-    t += 180;
-    p->setPlayConfigDetails (0, 2, 48000, 512);
-    p->prepareToPlay (48000, 512);
-    setParam (*p, "sync", 2);
-    for (auto& a : kv) setParam (*p, a.upToFirstOccurrenceOf ("=", false, false).toRawUTF8(), a.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
-    juce::AudioBuffer<float> all (2, (int) (seconds * 48000) + 512), buf (2, 512);
-    all.clear();
-    const double wall0 = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-    int done = 0, nextIngest = 48000, midiNotes = 0;
-    while (done < (int) (seconds * 48000))
-    {
-        juce::MidiBuffer m;
-        buf.clear();
-        p->processBlock (buf, m);
-        for (const auto sm : m) if (sm.getMessage().isNoteOn()) ++midiNotes;
-        for (int c = 0; c < 2; ++c) all.copyFrom (c, done, buf, c, 0, 512);
-        done += 512;
-        if (done >= nextIngest)
-        {
-            nextIngest += 48000;
-            while (juce::Time::getMillisecondCounterHiRes() / 1000.0 - wall0 < done / 48000.0) juce::Thread::sleep (5);
-            t += 1; p->engine.ingest (sim.step (t), juce::Time::currentTimeMillis() / 1000.0);
-        }
-    }
-    juce::File f (out); f.deleteFile();
-    juce::WavAudioFormat wav;
-    std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (f);
-    auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (48000).withNumChannels (2).withBitsPerSample (24));
-    if (! w) return 1;
-    w->writeFromAudioSampleBuffer (all, 0, (int) (seconds * 48000));
-    std::printf ("rendered %s (%.1f s, peak %.3f, midi notes %d)\n", out.toRawUTF8(), seconds, all.getMagnitude (0, all.getNumSamples()), midiNotes);
-    if (p->apvts.getRawParameterValue ("memory")->load() > 0)
-        std::printf ("  memory: %d notes in the loop, state %d, renewed %d times\n", p->memory.notes.load(), p->memory.state.load(), p->memory.renewals.load());
-    return 0;
-}
-
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -350,13 +307,6 @@ int main (int argc, char** argv)
 #else
     setenv ("LUFTLINIE_DIR", tmp.getFullPathName().toRawUTF8(), 1);
 #endif
-    if (argc > 3 && juce::String (argv[1]) == "--render")
-    {
-        juce::StringArray kv; for (int i = 4; i < argc; ++i) kv.add (argv[i]);
-        const int r = render (argv[2], juce::String (argv[3]).getDoubleValue(), kv);
-        tmp.deleteRecursively();
-        return r;
-    }
     juce::String shots; bool live = false;
     for (int i = 1; i < argc; ++i)
     {

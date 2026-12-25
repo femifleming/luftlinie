@@ -2,6 +2,34 @@
 
 What was asked for, in the words it was typed.
 
+## 2026-12-25 — v1.5.0
+
+> right now its confusing how the app/vst/vst3/au wwork. I want luftline by itself to be an app that does not generate
+> any audio at all, and just sends midi information. lotse is the app that processes midi information. right now there
+> are issues with ableton and other apps even showing luftline on their vst/au list, and when it does and a drag it onto
+> a track it is saying its an audio instrument that sends audio out of it, i only want it to send midi. plan out a todo
+> on how you will fix this. fix this, test, commit and push.
+
+> ists still showing up as an audio generator and not a midi generator in ableton.
+
+> both need to be midi generators/processors.
+
+> can you make sure it is extreemly easy to install and the app doesnt need ermission from mac to open, make sure mac
+> doesnt think that its malware. i want the installation process to be as easy as possible for people finding my githib,
+> aside from the homebrew installation i dont want anyone to have to paste anything else in terminal.
+
+- Max for Live devices for both: Live files every VST3 as an instrument or audio effect, so these are the way to be a
+  MIDI effect there. `m4l/build.py` writes them.
+- Installers for Mac, Windows and Linux; the Mac and Windows ones also put the devices in Live's User Library.
+- Developer ID signing and notarisation are ready in the build, waiting for the certificates. Until then macOS wants one
+  approval, for the installer.
+- The Contrail voice is gone from the code (the 1.4.0 batches below had not been carried out), with *level* and *air*.
+- Luftline MIDI is gone: Luftlinie is that now. Two products, Luftlinie and Lotse, both without audio.
+- VST3 category `Instrument` on both, because Live lists nothing else; a silent stereo output only inside Live, which
+  won't load a VST3 without one. AU type MIDI effect.
+- HostCheck fails on any audio, and runs a second time as a host named Live.
+- README and manual: which version to use, and how, in Live, Logic, REAPER and as an app.
+
 ## 2026-12-13 — v1.4.0 (working)
 
 > ok so when i drag luftline onto a track in my DAW, it is showing up as a midi instrument that produces [audio]... remove the internal synth and drum machine

@@ -1,7 +1,9 @@
 // HostCheck: loads the built plug-ins the way a DAW does (VST3 everywhere, Audio Unit on macOS), switches them to
 // the simulator through their saved state (no network), plays them for a minute of audio with MIDI in, and checks:
-// MIDI out balanced (every note-on ends), notes produced, audio finite and under 0 dBFS, state round trip,
+// MIDI out balanced (every note-on ends), notes produced, not one sample of audio, state round trip,
 // the editor opens and closes, bypass/reset leave nothing hanging.
+// Run from an executable whose name contains "Live", the plug-ins take the host for Ableton Live and must show the one
+// silent stereo output Live needs to load them; anywhere else they must have no audio buses at all.
 //   HostCheck <plugin path> [<plugin path> ...]
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -24,7 +26,12 @@ static void checkOne (juce::AudioPluginFormatManager& fm, const juce::String& pa
         auto inst = fm.createPluginInstance (*d, sr, bs, err);
         CHECK (inst != nullptr, "instantiate: %s", err.toRawUTF8());
         if (! inst) continue;
-        const bool isFx = d->name.containsIgnoreCase ("Lotse");
+        const bool asLive = juce::File::getSpecialLocation (juce::File::hostApplicationPath).getFileNameWithoutExtension().contains ("Live");
+        // a MIDI-effect Audio Unit always shows one (silent) stereo output: JUCE's wrapper adds it, the processor has none
+        const int outs = asLive || d->pluginFormatName == "AudioUnit" ? 2 : 0;
+        std::printf ("   category %s, %d in, %d out%s\n", d->category.toRawUTF8(), inst->getTotalNumInputChannels(), inst->getTotalNumOutputChannels(), asLive ? " (as Live)" : "");
+        CHECK (inst->getTotalNumInputChannels() == 0 && inst->getTotalNumOutputChannels() == outs, "audio channels: %d in, %d out, wanted 0 / %d", inst->getTotalNumInputChannels(), inst->getTotalNumOutputChannels(), outs);
+        if (d->pluginFormatName == "VST3") CHECK (d->category.contains ("Instrument"), "Live only lists VST3s whose category has 'Instrument' (%s)", d->category.toRawUTF8());
         CHECK (inst->producesMidi(), "produces MIDI");
         CHECK (inst->acceptsMidi(), "accepts MIDI");
         // simulator source via the saved state (keeps the test offline)
@@ -51,12 +58,12 @@ static void checkOne (juce::AudioPluginFormatManager& fm, const juce::String& pa
             if (n == "Internal tempo") p->setValueNotifyingHost ((160.0f - 30.0f) / 210.0f);
             if (n == "Sweep") p->setValueNotifyingHost (0.0f);
         }
-        inst->setPlayConfigDetails (0, isFx ? 0 : 2, sr, bs);
+        inst->setPlayConfigDetails (0, outs, sr, bs);
         inst->prepareToPlay (sr, bs);
         juce::Thread::sleep (2500);   // the simulator publishes its first pictures
-        juce::AudioBuffer<float> buf (2, bs);
+        juce::AudioBuffer<float> buf (outs, bs);
         std::array<int, 16 * 128> on {};
-        int ons = 0, bad = 0; float peak = 0; bool finite = true;
+        int ons = 0, bad = 0; float peak = 0;
         juce::Random rng (1);
         const int blocks = (int) (60 * sr / bs);
         for (int b = 0; b < blocks; ++b)
@@ -64,7 +71,7 @@ static void checkOne (juce::AudioPluginFormatManager& fm, const juce::String& pa
             juce::MidiBuffer m;
             if (b % 20 == 0) m.addEvent (juce::MidiMessage::noteOn (1, 48 + rng.nextInt (24), (juce::uint8) 100), rng.nextInt (bs));
             if (b % 20 == 10) for (int n = 48; n < 72; ++n) m.addEvent (juce::MidiMessage::noteOff (1, n), 0);
-            buf.clear();
+            for (int c = 0; c < outs; ++c) juce::FloatVectorOperations::fill (buf.getWritePointer (c), 0.5f, bs);
             inst->processBlock (buf, m);
             for (const auto ev : m)
             {
@@ -73,8 +80,7 @@ static void checkOne (juce::AudioPluginFormatManager& fm, const juce::String& pa
                 if (msg.isNoteOn()) { if (on[(size_t) k]++ > 0) ++bad; ++ons; }
                 else if (msg.isNoteOff()) { if (on[(size_t) k] > 0) on[(size_t) k]--; }
             }
-            for (int c = 0; c < buf.getNumChannels(); ++c)
-                for (int i = 0; i < bs; ++i) { const float v = buf.getSample (c, i); finite &= std::isfinite (v); peak = std::max (peak, std::abs (v)); }
+            peak = std::max (peak, buf.getMagnitude (0, bs));
             if (b % 400 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
         }
         juce::MidiBuffer m2;
@@ -84,7 +90,7 @@ static void checkOne (juce::AudioPluginFormatManager& fm, const juce::String& pa
         std::printf ("   %d notes out, peak %.3f, hanging %d\n", ons, peak, hanging);
         CHECK (ons > 20, "notes out %d", ons);
         CHECK (bad == 0 && hanging == 0, "note balance: double on %d, hanging %d", bad, hanging);
-        CHECK (finite && peak <= 1.0f, "audio finite and under 0 dBFS (%.3f)", peak);
+        CHECK (juce::exactlyEqual (peak, 0.0f), "silent, always (%.3f)", peak);
         // state round trip
         juce::MemoryBlock s1, s2;
         inst->getStateInformation (s1);

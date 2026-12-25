@@ -18,13 +18,10 @@ jobs:
         include:
           - name: macOS
             os: macos-latest
-            package: Luftlinie-macOS.zip
           - name: Windows
             os: windows-latest
-            package: Luftlinie-Windows.zip
           - name: Linux
             os: ubuntu-22.04
-            package: Luftlinie-Linux.tar.gz
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
 
@@ -52,7 +49,7 @@ jobs:
           fi
 
       - name: Build
-        run: cmake --build build --config Release --parallel 4 --target Luftlinie_All LuftlineMIDI_All Lotse_All CoreCheck LuftlinieTest LuftlineMIDITest LotseTest HostCheck
+        run: cmake --build build --config Release --parallel 4 --target Luftlinie_All Lotse_All CoreCheck LuftlinieTest LotseTest HostCheck
 
       - name: Tests
         shell: bash
@@ -61,39 +58,106 @@ jobs:
           RUN=""
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; fi
           "$(find_exe CoreCheck)"
-          for t in LuftlinieTest LuftlineMIDITest LotseTest; do
+          for t in LuftlinieTest LotseTest; do
             exe="$(find_exe $t)"; echo "== $t ($exe)"
             $RUN "$exe" --shots "build/shots-$t"
           done
           vst() { find build -type d -name "$2.vst3" -path "*VST3*" | grep "/Release/" | head -n 1; }   # $1 target, $2 product folder name
-          $RUN "$(find_exe HostCheck)" "$PWD/$(vst Luftlinie Luftlinie)" "$PWD/$(vst LuftlineMIDI 'Luftline MIDI')" "$PWD/$(vst Lotse Lotse)"
+          hc="$(find_exe HostCheck)"
+          $RUN "$hc" "$PWD/$(vst Luftlinie Luftlinie)" "$PWD/$(vst Lotse Lotse)"
+          # the same once more from a host named Live: Ableton needs one (silent) output to load them
+          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          cp "$hc" "$(dirname "$hc")/Live HostCheck$ext"
+          $RUN "$(dirname "$hc")/Live HostCheck$ext" "$PWD/$(vst Luftlinie Luftlinie)" "$PWD/$(vst Lotse Lotse)"
 
       - uses: actions/upload-artifact@v4
         with:
           name: shots-${{ matrix.name }}
           path: build/shots-*
 
+      # with a paid Apple Developer membership's certificates in the repository secrets, releases are signed and
+      # notarised, and macOS opens them without a warning (see "Signing the Mac version" in the README)
+      - name: Apple certificates
+        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [ -n "$MACOS_CERT_P12" ]; then ci/macos/keychain.sh; else echo "no certificate: ad-hoc signing"; fi
+
       - name: Package
         shell: bash
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: ci/package.sh "${{ matrix.name }}" build
+
+      - name: Installer test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$HOME/Music/Ableton/User Library"
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" dist/Luftlinie-macOS.pkg   # as if downloaded
+          installer -pkg dist/Luftlinie-macOS.pkg -target CurrentUserHomeDirectory          # no sudo: it must not need one
+          for p in Luftlinie Lotse; do
+            for f in "$HOME/Applications/$p.app" "$HOME/Library/Audio/Plug-Ins/VST3/$p.vst3" "$HOME/Library/Audio/Plug-Ins/Components/$p.component"; do
+              codesign --verify --strict --deep "$f"
+              if xattr -r "$f" | grep -q quarantine; then echo "$f is quarantined"; exit 1; fi
+            done
+            test -f "$HOME/Music/Ableton/User Library/Presets/MIDI Effects/Max MIDI Effect/$p.amxd"
+            open "$HOME/Applications/$p.app"; sleep 8
+            pgrep -x "$p"; pkill -x "$p"
+          done
+
+      - name: Installer test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $docs = [Environment]::GetFolderPath('MyDocuments')
+          New-Item -ItemType Directory -Force "$docs\Ableton\User Library" | Out-Null
+          $r = Start-Process dist\Luftlinie-Windows.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($r.ExitCode -ne 0) { throw "installer: $($r.ExitCode)" }
+          foreach ($p in 'Luftlinie','Lotse') {
+            foreach ($f in "$env:ProgramFiles\Luftlinie\$p.exe", "$env:CommonProgramFiles\VST3\$p.vst3\Contents\x86_64-win\$p.vst3",
+                           "$docs\Ableton\User Library\Presets\MIDI Effects\Max MIDI Effect\$p.amxd") {
+              if (-not (Test-Path $f)) { throw "missing $f" }; "ok $f"
+            }
+            $a = Start-Process "$env:ProgramFiles\Luftlinie\$p.exe" -PassThru; Start-Sleep 8
+            if ($a.HasExited) { throw "$p closed by itself" }; Stop-Process $a
+          }
+
+      - name: Installer test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          dpkg-deb -I dist/Luftlinie-Linux.deb
+          sudo apt-get install -y ./dist/Luftlinie-Linux.deb
+          for p in Luftlinie Lotse; do
+            l="$(echo $p | tr A-Z a-z)"
+            test -d "/usr/lib/vst3/$p.vst3" && test -d "/usr/lib/lv2/$p.lv2" && test -f "/usr/share/applications/$l.desktop"
+            r=0; timeout 8 xvfb-run -a "/usr/bin/$l" || r=$?
+            [ "$r" = 124 ] || { echo "$l closed by itself ($r)"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.package }}
-          path: dist/${{ matrix.package }}
+          name: Luftlinie-${{ matrix.name }}
+          path: |
+            dist/Luftlinie-*.*
+            !dist/Luftlinie-*/**
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: packages
           pattern: Luftlinie-*
           merge-multiple: true
       - name: Checksums
-        run: cd packages && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: cp docs/manual/Luftlinie-Manual.pdf packages/ && cd packages && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: packages/*

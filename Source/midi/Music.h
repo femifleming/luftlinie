@@ -98,7 +98,7 @@ struct Ev
 {
     int64_t t = 0;
     uint8_t status = 0, d1 = 0, d2 = 0;
-    uint32_t icao = 0;   // which aircraft caused it (UI, internal synth)
+    uint32_t icao = 0;   // which aircraft caused it (UI)
     float pan = 0, bend = 0;
     uint8_t mem = 0;     // played from Memory's loop (neither recorded again nor held back)
 };
