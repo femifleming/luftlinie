@@ -143,9 +143,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Luftlinie-${{ matrix.name }}
-          path: |
-            dist/Luftlinie-*.*
-            !dist/Luftlinie-*/**
+          path: dist/Luftlinie-*.*
+          if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
